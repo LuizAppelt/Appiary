@@ -182,9 +182,7 @@ export function criarModuloCartoes() {
 
           const qCartoes = query(
             collection(db, COLECOES_FIRESTORE.CARTOES),
-            where("id_usuario", "==", user.uid),
-            orderBy("coluna", "asc"),
-            orderBy("posicao", "asc")
+            where("id_usuario", "==", user.uid)
           );
 
           const [cartoesSnap, registrosSnap] = await Promise.all([
@@ -280,7 +278,7 @@ export function criarModuloCartoes() {
 
           const allMembers = await carregarMembrosUsuario(user.uid);
 
-          return cartoesSnap.docs.map((d) =>
+          const cartoesHidratados = cartoesSnap.docs.map((d) =>
             hidratarCartao(
               d.id,
               d.data() as CartaoDoc,
@@ -289,6 +287,14 @@ export function criarModuloCartoes() {
               registrosPorCartao[d.id] ?? []
             )
           );
+
+          return cartoesHidratados.sort((a, b) => {
+            const colCmp = String(a.coluna ?? "").localeCompare(
+              String(b.coluna ?? "")
+            );
+            if (colCmp !== 0) return colCmp;
+            return (a.posicao ?? 0) - (b.posicao ?? 0);
+          });
         },
         enabled: !!user && firebaseConfigurado && !!db,
         refetchOnWindowFocus: true,
