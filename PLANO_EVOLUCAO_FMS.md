@@ -46,21 +46,21 @@ Qualquer sessão futura (humana ou IA) **DEVE** respeitar estas 10 regras:
 ### 0.4 Rastreador de Progresso das Etapas
 > **Instrução para futuras sessões:** marque `[x]` conforme concluir e validar cada entrega (com testes verdes).
 
-- **Etapa 0 — Migração de Infraestrutura para Firebase (Pré-requisito Concluído/Em curso)**
+- **Etapa 0 — Migração de Infraestrutura para Firebase (Concluída)**
   - [x] Arquitetura Firebase + contrato canônico (`ARQUITETURA_FIREBASE.md`, `firebase.json`, `firestore.indexes.json`, `storage.rules`, `.env.example`, `api_sgdi/.env.example`)
-  - [ ] Security Rules do Cloud Firestore (`firestore.rules`) com isolamento `request.auth.uid` e bloqueio de coleções backend-only
-  - [ ] Migração do Frontend (`firebase` SDK Web, `FirebaseDataProvider` com `onSnapshot`, `ProvedorAutenticacao` Firebase Auth)
-  - [ ] Migração do Backend `api_sgdi/` (`firebase-admin`, `autenticarJwtFirebase` + `autenticarApiKey` preservado, serviços Firestore)
+  - [x] Security Rules do Cloud Firestore (`firestore.rules`) com isolamento `request.auth.uid` e bloqueio de coleções backend-only
+  - [x] Migração do Frontend (`firebase` SDK Web, `FirebaseDataProvider` com `onSnapshot`, `ProvedorAutenticacao` Firebase Auth)
+  - [x] Migração do Backend `api_sgdi/` (`firebase-admin`, `autenticarJwtFirebase` + `autenticarApiKey` preservado, serviços Firestore)
 
 - **Etapa 1 — Fundação FMS**
-  - [ ] Modelo Firestore FMS (`clientes`, `projetos`, `templates`, `contratos`, `registros_tempo`, `anexos`, campos FMS em `usuarios`/`cartoes`/`comentarios`, `firestore.rules`, `firestore.indexes.json`, `storage.rules` progressivo)
-  - [ ] Migração do cronômetro de `localStorage` para `registros_tempo` no Firestore + `use-cronometro.ts`
-  - [ ] Módulo puro `src/lib/rentabilidade.ts` + `src/lib/interpolador-template.ts` + testes unitários
-  - [ ] Nova navegação Sidebar (`layout-app.tsx` + `sidebar-navegacao.tsx`) e rotas `/clientes`, `/projetos`, `/contratos`, `/templates`
-  - [ ] Hub do Projeto (`/projetos/:projetoId`) com Kanban/Tabela filtrados, colunas customizáveis, `fora_escopo` e Radar de Rentabilidade
-  - [ ] CRUD de Contratos + Templates + exportação PDF vetorial (`@react-pdf/renderer` lazy) + upload opcional em Firebase Storage (`contratos-pdf/{uid}/...`)
-  - [ ] Dashboard FMS + atualização de vocabulário (TI → FMS) + middleware `autenticarJwtFirebase` na `api_sgdi/`
-  - [ ] Baseline verde: `npm run build`, `npm run lint`, `npm test`, `npm run api:test`
+  - [x] Modelo Firestore FMS (`clientes`, `projetos`, `templates`, `contratos`, `registros_tempo`, `anexos`, campos FMS em `usuarios`/`cartoes`/`comentarios`, `firestore.rules`, `firestore.indexes.json`, `storage.rules` progressivo)
+  - [x] Migração do cronômetro de `localStorage` para `registros_tempo` no Firestore + `use-cronometro.ts`
+  - [x] Módulo puro `src/lib/rentabilidade.ts` + `src/lib/interpolador-template.ts` + testes unitários
+  - [x] Nova navegação Sidebar (`layout-app.tsx` + `sidebar-navegacao.tsx`) e rotas `/clientes`, `/projetos`, `/contratos`, `/templates`
+  - [x] Hub do Projeto (`/projetos/:projetoId`) com Kanban/Tabela filtrados, colunas customizáveis, `fora_escopo` e Radar de Rentabilidade
+  - [x] CRUD de Contratos + Templates + exportação PDF vetorial (`@react-pdf/renderer` lazy) + upload opcional em Firebase Storage (`contratos-pdf/{uid}/...`)
+  - [x] Dashboard FMS + atualização de vocabulário (TI → FMS) + middleware `autenticarJwtFirebase` na `api_sgdi/`
+  - [x] Baseline verde: `npm run build`, `npm run lint`, `npm test`, `npm run api:test`
 
 - **Etapa 2 — Inteligência com IA (Gemini API)**
   - [ ] Infraestrutura IA na `api_sgdi/`: `@google/genai`, `zod`, `express-rate-limit`, `gemini.servico.ts`, `rate-limit-ia.ts`, CORS allowlist
