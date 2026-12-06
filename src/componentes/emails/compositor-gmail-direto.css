@@ -1,0 +1,202 @@
+/* ==========================================================================
+   Compositor Direto de E-mail (Estilo Appiary)
+   ========================================================================== */
+
+.appiary-mail-window {
+  display: flex;
+  flex-direction: column;
+  border-radius: calc(var(--radius) + 0.125rem);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-card);
+  color: var(--color-card-foreground);
+  box-shadow: 0 4px 20px rgba(59, 33, 27, 0.06);
+  overflow: hidden;
+}
+
+.dark .appiary-mail-window {
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+}
+
+.appiary-mail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.875rem 1.25rem;
+  background-color: var(--color-sidebar);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.appiary-mail-header-title {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.appiary-mail-header-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  background-color: color-mix(in srgb, var(--color-primary) 14%, transparent);
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.appiary-mail-fields {
+  display: flex;
+  flex-direction: column;
+}
+
+.appiary-mail-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 1.25rem;
+  border-bottom: 1px solid var(--color-border);
+  min-height: 2.875rem;
+}
+
+.appiary-mail-row-label {
+  width: 4.25rem;
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-muted-foreground);
+}
+
+.appiary-mail-row-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--color-foreground);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  padding: 0.125rem 0;
+}
+
+.appiary-mail-row-input::placeholder {
+  color: color-mix(in srgb, var(--color-muted-foreground) 70%, transparent);
+}
+
+.appiary-mail-cc-toggles {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+}
+
+.appiary-mail-cc-btn {
+  border: 0;
+  background: transparent;
+  color: var(--color-muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.appiary-mail-cc-btn:hover,
+.appiary-mail-cc-btn.ativo {
+  background-color: var(--color-secondary);
+  color: var(--color-foreground);
+}
+
+.appiary-mail-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem;
+  padding: 0.625rem 1.25rem;
+  background-color: color-mix(in srgb, var(--color-muted) 45%, transparent);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.appiary-mail-toolbar-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.appiary-mail-select {
+  height: 2rem;
+  max-width: 14.5rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-card);
+  color: var(--color-foreground);
+  padding: 0 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  outline: none;
+  cursor: pointer;
+}
+
+.appiary-mail-select:focus {
+  border-color: var(--color-ring);
+}
+
+.appiary-mail-body-wrap {
+  padding: 1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.appiary-mail-textarea {
+  width: 100%;
+  min-height: 14rem;
+  resize: vertical;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--color-foreground);
+  font-size: 0.875rem;
+  line-height: 1.65;
+  font-family: inherit;
+}
+
+.appiary-mail-textarea::placeholder {
+  color: color-mix(in srgb, var(--color-muted-foreground) 70%, transparent);
+}
+
+.appiary-mail-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--color-border);
+}
+
+.appiary-mail-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.3125rem 0.625rem;
+  border-radius: 9999px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-secondary);
+  color: var(--color-secondary-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.appiary-mail-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.875rem 1.25rem;
+  border-top: 1px solid var(--color-border);
+  background-color: color-mix(in srgb, var(--color-muted) 30%, transparent);
+}

@@ -106,7 +106,7 @@ function CartaoIntegracaoGmail() {
             <div>
               <h3 className="text-sm font-semibold text-foreground">Gmail</h3>
               <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                Etapa 4 · Central de E-mails
+                Envio Direto ao Cliente
               </span>
             </div>
           </div>
@@ -134,8 +134,9 @@ function CartaoIntegracaoGmail() {
         </div>
 
         <p className="text-xs text-muted-foreground leading-relaxed">
-          Leia threads, responda na mesma conversa e envie contratos em PDF com 1 clique
-          direto das páginas de Cliente e Projeto, sem sair do SGDI Freela.
+          Envie e-mails, templates personalizados e contratos em PDF com 1 clique
+          direto das páginas de Cliente e Projeto, sem sair do Appiary e sem expor
+          sua caixa de entrada pessoal.
         </p>
 
         <ul className="space-y-1 text-xs text-muted-foreground">
@@ -145,7 +146,7 @@ function CartaoIntegracaoGmail() {
           </li>
           <li className="flex items-center gap-2">
             <span className="size-1.5 rounded-full bg-primary/70 shrink-0" />
-            <span>Sanitização dupla XSS (sanitize-html + DOMPurify + iframe sandbox)</span>
+            <span>Privacidade: sua caixa de entrada pessoal não é listada no app</span>
           </li>
           <li className="flex items-center gap-2">
             <span className="size-1.5 rounded-full bg-primary/70 shrink-0" />
