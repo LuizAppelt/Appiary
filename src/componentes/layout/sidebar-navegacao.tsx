@@ -11,6 +11,7 @@ import {
 } from '@tabler/icons-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/componentes/ui/avatar';
 import { Button } from '@/componentes/base/botao';
+import { BrandLogo } from '@/componentes/base/brand-logo';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -90,17 +91,13 @@ export function SidebarNavegacao({
           to="/dashboard"
           className="fms-sidebar-brand"
           onClick={aoFecharMobile}
-          title="SGDI Freela — Gestão Freelance"
+          title="Appiary"
         >
-          <span className="fms-sidebar-logo" aria-hidden="true">
-            SF
-          </span>
-          {!compacto && (
-            <span className="fms-sidebar-brand-text">
-              <span className="fms-sidebar-brand-title">SGDI Freela</span>
-              <span className="fms-sidebar-brand-sub">Workspace FMS</span>
-            </span>
-          )}
+          <BrandLogo
+            iconOnly={compacto}
+            iconSize={30}
+            wordmarkHeight={21}
+          />
         </Link>
 
         {modoMobile ? (
