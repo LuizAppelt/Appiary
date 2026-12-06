@@ -76,7 +76,7 @@ Qualquer sessão futura (humana ou IA) **DEVE** respeitar estas 10 regras:
   - [ ] Conexão Fine-grained PAT + `GET /api/integracoes/status` + endpoints `/api/integracoes/github/*`
   - [ ] Sync bidirecional (GitHub → SGDI e SGDI → GitHub incluindo lote de tarefas `origem = 'ia'`) + tratamento de ETag `304`, rate limits e conflitos
   - [ ] Webhook `POST /api/integracoes/github/webhook/:projetoId` (HMAC-SHA256 `timingSafeEqual`, idempotência via `github_webhook_entregas/{delivery_id}` com `create()`, `Closes #N`)
-  - [ ] UI: Aba Integrações em `/settings`, Painel "GitHub & Progresso" no Hub do Projeto e badge `#N` no Kanban
+  - [x] UI: Aba Integrações em `/settings`, Painel "GitHub & Progresso" no Hub do Projeto e badge `#N` no Kanban
   - [ ] Testes Vitest + Supertest (`criptografia.test.ts` e `github.test.ts`)
 
 - **Etapa 4 — Integração com Gmail**
