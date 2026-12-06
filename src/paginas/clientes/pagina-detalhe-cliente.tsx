@@ -12,7 +12,6 @@ import {
   IconPencil,
   IconPhone,
   IconPlus,
-  IconSparkles,
   IconTrash,
 } from '@tabler/icons-react';
 import { Button } from '@/componentes/base/botao';
@@ -43,6 +42,7 @@ import { cn } from '@/lib/utilitarios';
 import { DialogoCliente } from './dialogo-cliente';
 import { DialogoNovoProjeto } from '@/paginas/projetos/dialogo-novo-projeto';
 import { LABEL_STATUS_PROJETO } from '@/paginas/projetos/constantes-projetos';
+import { CentralEmails } from '@/componentes/emails/CentralEmails';
 import './clientes.css';
 import '../projetos/projetos.css';
 
@@ -470,21 +470,14 @@ export default function PaginaDetalheCliente() {
           )}
         </TabsContent>
 
-        {/* Aba E-mails (Slot Etapa 4) */}
+        {/* Aba E-mails (Etapa 4) */}
         <TabsContent value="emails" className="pt-4">
-          <div className="fms-slot-futuro">
-            <IconSparkles className="size-9 text-primary opacity-80" />
-            <div>
-              <h3 className="text-base font-semibold text-foreground">
-                Central de E-mails Gmail — Em breve (Etapa 4)
-              </h3>
-              <p className="text-sm text-muted-foreground max-w-md mt-1">
-                Na Etapa 4, todas as threads trocadas com{' '}
-                <strong>{cliente.email}</strong> serão vinculadas automaticamente
-                aqui, permitindo responder e enviar contratos em PDF com 1 clique.
-              </p>
-            </div>
-          </div>
+          <CentralEmails
+            clienteId={cliente.id}
+            emailCliente={cliente.email}
+            cliente={cliente}
+            contratosProjeto={contratos}
+          />
         </TabsContent>
       </Tabs>
 

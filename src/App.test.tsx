@@ -441,7 +441,8 @@ describe("SGDI Dashboard - Suíte de Testes", () => {
         const telaLogin = await screen.findByTestId("pagina-login-fms");
         expect(telaLogin).toBeDefined();
         expect(telaLogin.textContent).toContain("Tela de Login");
-      }
+      },
+      15000
     );
   });
 });

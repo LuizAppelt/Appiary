@@ -1,16 +1,8 @@
 import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
-import { IconMail, IconSparkles } from '@tabler/icons-react';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/componentes/ui/cartao';
-import { Badge } from '@/componentes/ui/emblema';
 import { useDataProvider } from '@/lib/provedor-dados';
 import type { CartaoComResponsavel, Projeto } from '@/lib/provedor-dados/tipos';
+import { CentralEmails } from '@/componentes/emails/CentralEmails';
 import { PainelProgressoGithub } from './componentes/painel-progresso-github';
 
 export interface AbaIntegracoesProjetoProps {
@@ -23,12 +15,17 @@ export function AbaIntegracoesProjeto({
   cartoes: cartoesProp,
 }: AbaIntegracoesProjetoProps = {}) {
   const { projetoId = '' } = useParams<{ projetoId: string }>();
-  const { useProjeto, useCards } = useDataProvider();
+  const { useProjeto, useCards, useCliente, useContratos } = useDataProvider();
 
   const { data: projetoCarregado } = useProjeto(projetoProp ? '' : projetoId);
   const { data: todosCartoes = [] } = useCards();
 
   const projeto = projetoProp ?? projetoCarregado ?? null;
+  const { data: clienteProjeto } = useCliente(projeto?.id_cliente ?? '');
+  const { data: contratosProjeto = [] } = useContratos(
+    projeto?.id ? { idProjeto: projeto.id } : undefined
+  );
+
   const cartoes = useMemo(() => {
     if (cartoesProp) return cartoesProp;
     if (!projeto?.id) return [];
@@ -40,30 +37,17 @@ export function AbaIntegracoesProjeto({
       {/* Painel GitHub & Progresso — Etapa 3 */}
       {projeto && <PainelProgressoGithub projeto={projeto} cartoes={cartoes} />}
 
-      {/* Slot E-mails Gmail — Etapa 4 */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between gap-2">
-            <CardTitle className="text-base flex items-center gap-2">
-              <IconMail className="size-5 text-primary" />
-              Central de E-mails Gmail
-            </CardTitle>
-            <Badge variant="secondary">Etapa 4</Badge>
-          </div>
-          <CardDescription>
-            Threads do cliente vinculadas ao contexto do projeto e envio de contratos em PDF com 1 clique.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="fms-slot-futuro" style={{ padding: '1.75rem 1.25rem' }}>
-            <IconSparkles className="size-7 text-primary opacity-80" />
-            <p className="text-xs text-muted-foreground">
-              Em breve você poderá ler, responder e anexar contratos gerados em PDF
-              diretamente no Hub do Projeto sem sair do SGDI Freela.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+      {/* Central de E-mails Gmail — Etapa 4 */}
+      {projeto && (
+        <CentralEmails
+          projetoId={projeto.id}
+          clienteId={projeto.id_cliente ?? undefined}
+          emailCliente={clienteProjeto?.email ?? null}
+          cliente={clienteProjeto ?? null}
+          projeto={projeto}
+          contratosProjeto={contratosProjeto}
+        />
+      )}
     </div>
   );
 }

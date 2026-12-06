@@ -720,6 +720,34 @@ const ESTRUTURA_CHECKLIST_ENTREGA: EstruturaTemplateChecklist = {
   itens: ITENS_CHECKLIST_ENTREGA,
 };
 
+const CONTEUDO_EMAIL_ENVIO_CONTRATO = `Olá {{cliente.nome}},
+
+Conforme alinhamos para o projeto **{{projeto.titulo}}**, segue em anexo o contrato de prestação de serviços para sua revisão e aceite.
+
+Resumo das condições acordadas:
+- Projeto: {{projeto.titulo}}
+- Valor total: {{projeto.valor_total}}
+- Início previsto: {{projeto.data_inicio}}
+- Entrega estimada: {{projeto.data_entrega}}
+
+Caso tenha qualquer dúvida ou deseje ajustar algum ponto antes da assinatura, estou à disposição por aqui.
+
+Atenciosamente,
+{{prestador.nome}}
+{{prestador.email}} | {{prestador.telefone}}`;
+
+const CONTEUDO_EMAIL_FOLLOWUP_ENTREGA = `Olá {{cliente.nome}},
+
+Tudo bem? Estou passando para compartilhar uma atualização sobre a entrega do projeto **{{projeto.titulo}}** (prazo previsto: {{projeto.data_entrega}}).
+
+Os principais entregáveis desta etapa já estão prontos para sua revisão e validação. Assim que puder conferir, por favor me avise se está tudo de acordo ou se gostaria de algum ajuste pontual.
+
+Fico no aguardo do seu retorno!
+
+Abraços,
+{{prestador.nome}}
+{{prestador.email}}`;
+
 export const PRESETS_TEMPLATES_FMS: readonly PresetTemplateFMS[] = [
   {
     id: "preset-contrato-dev-software",
@@ -756,5 +784,29 @@ export const PRESETS_TEMPLATES_FMS: readonly PresetTemplateFMS[] = [
       unknown
     >,
     variaveis: [],
+  },
+  {
+    id: "preset-email-envio-contrato",
+    tipo: "email",
+    titulo: "Envio de Proposta e Contrato",
+    descricao:
+      "E-mail formal em PT-BR para encaminhar proposta comercial ou contrato em PDF com resumo de escopo, valor e prazos.",
+    conteudo_texto: CONTEUDO_EMAIL_ENVIO_CONTRATO,
+    estrutura_json: {
+      assunto: "Contrato de prestação de serviços — {{projeto.titulo}}",
+    },
+    variaveis: extrairVariaveisTemplate(CONTEUDO_EMAIL_ENVIO_CONTRATO),
+  },
+  {
+    id: "preset-email-followup-entrega",
+    tipo: "email",
+    titulo: "Follow-up de Entrega e Validação",
+    descricao:
+      "E-mail objetivo para acompanhar a aprovação de entregáveis e solicitar feedback do cliente.",
+    conteudo_texto: CONTEUDO_EMAIL_FOLLOWUP_ENTREGA,
+    estrutura_json: {
+      assunto: "Atualização e entrega — {{projeto.titulo}}",
+    },
+    variaveis: extrairVariaveisTemplate(CONTEUDO_EMAIL_FOLLOWUP_ENTREGA),
   },
 ] as const;
