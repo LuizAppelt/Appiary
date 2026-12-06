@@ -2,15 +2,18 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   IconAlertTriangle,
+  IconBrandGithub,
   IconClock,
   IconColumns,
   IconExternalLink,
   IconLayoutKanban,
   IconList,
+  IconLoader2,
   IconPlus,
   IconSparkles,
   IconTrash,
 } from '@tabler/icons-react';
+import { toast } from 'sonner';
 import { Button } from '@/componentes/base/botao';
 import { Input } from '@/componentes/ui/campo-texto';
 import { Label } from '@/componentes/ui/rotulo';
@@ -38,6 +41,7 @@ import type {
 import type { ColunaConfigProjeto } from '@/integracoes/firebase/tipos';
 import type { Prioridade } from '@/tipos/quadro';
 import { ModalPlanejamentoIA } from '@/componentes/ia/planejamento/ModalPlanejamentoIA';
+import { usePublicarCartaoGithub } from '@/lib/integracoes/hooks/use-github';
 import { cn } from '@/lib/utilitarios';
 
 const COLUNAS_PADRAO: ColunaConfigProjeto[] = [
@@ -80,6 +84,34 @@ export function AbaTarefasProjeto({
   const { mutate: atualizarCartao } = useUpdateCard();
   const { mutateAsync: atualizarProjeto, isPending: salvandoColunas } =
     useAtualizarProjeto();
+  const { mutateAsync: publicarCartaoGithub } = usePublicarCartaoGithub(
+    projeto.id
+  );
+  const [publicandoCartaoId, setPublicandoCartaoId] = useState<string | null>(
+    null
+  );
+
+  const projetoTemRepoGithub = Boolean(
+    projeto.github_repo_owner && projeto.github_repo_nome
+  );
+
+  const lidarComPublicarCartao = async (cartao: CartaoComResponsavel) => {
+    setPublicandoCartaoId(cartao.id);
+    try {
+      const resp = await publicarCartaoGithub(cartao.id);
+      toast.success(
+        `Issue #${resp.github_issue_number} criada no GitHub para "${cartao.titulo || cartao.title}".`
+      );
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao publicar tarefa no GitHub.'
+      );
+    } finally {
+      setPublicandoCartaoId(null);
+    }
+  };
 
   const [visao, setVisao] = useState<'kanban' | 'lista'>('kanban');
   const [novaTarefaAberta, setNovaTarefaAberta] = useState(false);
@@ -387,6 +419,38 @@ export function AbaTarefasProjeto({
                               ✨ IA
                             </span>
                           )}
+                          {cartao.github_issue_number ? (
+                            <a
+                              href={cartao.github_issue_url || '#'}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={`GitHub Issue #${cartao.github_issue_number} (${cartao.github_issue_state === 'closed' ? 'Fechada' : 'Aberta'})`}
+                              className={cn(
+                                'inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono font-medium border transition-colors hover:opacity-80',
+                                cartao.github_issue_state === 'closed'
+                                  ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30'
+                                  : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                              )}
+                            >
+                              <IconBrandGithub className="size-3" />#
+                              {cartao.github_issue_number}
+                            </a>
+                          ) : projetoTemRepoGithub ? (
+                            <button
+                              type="button"
+                              onClick={() => lidarComPublicarCartao(cartao)}
+                              disabled={publicandoCartaoId === cartao.id}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-border text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors cursor-pointer disabled:opacity-50"
+                              title="Publicar esta tarefa como Issue no GitHub"
+                            >
+                              {publicandoCartaoId === cartao.id ? (
+                                <IconLoader2 className="size-3 animate-spin" />
+                              ) : (
+                                <IconBrandGithub className="size-3" />
+                              )}
+                              Publicar no GitHub
+                            </button>
+                          ) : null}
                           {cartao.fora_escopo && (
                             <span className="fms-scope-badge">
                               <IconAlertTriangle className="size-3" />
@@ -478,6 +542,37 @@ export function AbaTarefasProjeto({
                               ✨ IA
                             </span>
                           )}
+                          {cartao.github_issue_number ? (
+                            <a
+                              href={cartao.github_issue_url || '#'}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={`GitHub Issue #${cartao.github_issue_number} (${cartao.github_issue_state === 'closed' ? 'Fechada' : 'Aberta'})`}
+                              className={cn(
+                                'inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded font-mono font-medium border transition-colors hover:opacity-80',
+                                cartao.github_issue_state === 'closed'
+                                  ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30'
+                                  : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                              )}
+                            >
+                              <IconBrandGithub className="size-3" />#
+                              {cartao.github_issue_number}
+                            </a>
+                          ) : projetoTemRepoGithub ? (
+                            <button
+                              type="button"
+                              onClick={() => lidarComPublicarCartao(cartao)}
+                              disabled={publicandoCartaoId === cartao.id}
+                              className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded border border-border text-muted-foreground hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {publicandoCartaoId === cartao.id ? (
+                                <IconLoader2 className="size-3 animate-spin" />
+                              ) : (
+                                <IconBrandGithub className="size-3" />
+                              )}
+                              Publicar no GitHub
+                            </button>
+                          ) : null}
                         </div>
                       </td>
                       <td>

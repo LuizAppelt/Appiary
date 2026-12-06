@@ -1,4 +1,6 @@
-import { IconBrandGithub, IconMail, IconSparkles } from '@tabler/icons-react';
+import { useMemo } from 'react';
+import { useParams } from 'react-router-dom';
+import { IconMail, IconSparkles } from '@tabler/icons-react';
 import {
   Card,
   CardContent,
@@ -7,34 +9,36 @@ import {
   CardTitle,
 } from '@/componentes/ui/cartao';
 import { Badge } from '@/componentes/ui/emblema';
+import { useDataProvider } from '@/lib/provedor-dados';
+import type { CartaoComResponsavel, Projeto } from '@/lib/provedor-dados/tipos';
+import { PainelProgressoGithub } from './componentes/painel-progresso-github';
 
-export function AbaIntegracoesProjeto() {
+export interface AbaIntegracoesProjetoProps {
+  projeto?: Projeto;
+  cartoes?: CartaoComResponsavel[];
+}
+
+export function AbaIntegracoesProjeto({
+  projeto: projetoProp,
+  cartoes: cartoesProp,
+}: AbaIntegracoesProjetoProps = {}) {
+  const { projetoId = '' } = useParams<{ projetoId: string }>();
+  const { useProjeto, useCards } = useDataProvider();
+
+  const { data: projetoCarregado } = useProjeto(projetoProp ? '' : projetoId);
+  const { data: todosCartoes = [] } = useCards();
+
+  const projeto = projetoProp ?? projetoCarregado ?? null;
+  const cartoes = useMemo(() => {
+    if (cartoesProp) return cartoesProp;
+    if (!projeto?.id) return [];
+    return todosCartoes.filter((c) => c.id_projeto === projeto.id);
+  }, [cartoesProp, projeto?.id, todosCartoes]);
+
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      {/* Slot GitHub — Etapa 3 */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between gap-2">
-            <CardTitle className="text-base flex items-center gap-2">
-              <IconBrandGithub className="size-5 text-foreground" />
-              Integração GitHub
-            </CardTitle>
-            <Badge variant="secondary">Etapa 3</Badge>
-          </div>
-          <CardDescription>
-            Sincronização bidirecional de issues, Pull Requests e commits com o Kanban do projeto.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="fms-slot-futuro" style={{ padding: '1.75rem 1.25rem' }}>
-            <IconSparkles className="size-7 text-primary opacity-80" />
-            <p className="text-xs text-muted-foreground">
-              Em breve você poderá vincular um repositório GitHub a este projeto,
-              acompanhar PRs em tempo real e atualizar cards automaticamente via webhook.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+    <div className="space-y-4">
+      {/* Painel GitHub & Progresso — Etapa 3 */}
+      {projeto && <PainelProgressoGithub projeto={projeto} cartoes={cartoes} />}
 
       {/* Slot E-mails Gmail — Etapa 4 */}
       <Card>
