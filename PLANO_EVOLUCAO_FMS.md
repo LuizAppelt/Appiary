@@ -71,20 +71,20 @@ Qualquer sessão futura (humana ou IA) **DEVE** respeitar estas 10 regras:
   - [x] Swagger `/api/docs` atualizado + testes Vitest com mocks (`$0` em CI)
 
 - **Etapa 3 — Sincronização com GitHub**
-  - [ ] Fundação compartilhada: `obterFirestore()` (`firebase-admin`), `criptografia.servico.ts` (AES-256-GCM), `req.rawBody` no `app.ts`
-  - [ ] Coleções Backend-Only no Firestore (`integracoes_usuario`, `projeto_integracao_github`, `github_webhook_entregas` bloqueadas via `firestore.rules`, campos GitHub em `projetos`/`cartoes`)
-  - [ ] Conexão Fine-grained PAT + `GET /api/integracoes/status` + endpoints `/api/integracoes/github/*`
-  - [ ] Sync bidirecional (GitHub → SGDI e SGDI → GitHub incluindo lote de tarefas `origem = 'ia'`) + tratamento de ETag `304`, rate limits e conflitos
-  - [ ] Webhook `POST /api/integracoes/github/webhook/:projetoId` (HMAC-SHA256 `timingSafeEqual`, idempotência via `github_webhook_entregas/{delivery_id}` com `create()`, `Closes #N`)
+  - [x] Fundação compartilhada: `obterFirestore()` (`firebase-admin`), `criptografia.servico.ts` (AES-256-GCM), `req.rawBody` no `app.ts`
+  - [x] Coleções Backend-Only no Firestore (`integracoes_usuario`, `projeto_integracao_github`, `github_webhook_entregas` bloqueadas via `firestore.rules`, campos GitHub em `projetos`/`cartoes`)
+  - [x] Conexão Fine-grained PAT + `GET /api/integracoes/status` + endpoints `/api/integracoes/github/*`
+  - [x] Sync bidirecional (GitHub → SGDI e SGDI → GitHub incluindo lote de tarefas `origem = 'ia'`) + tratamento de ETag `304`, rate limits e conflitos
+  - [x] Webhook `POST /api/integracoes/github/webhook/:projetoId` (HMAC-SHA256 `timingSafeEqual`, idempotência via `github_webhook_entregas/{delivery_id}` com `create()`, `Closes #N`)
   - [x] UI: Aba Integrações em `/settings`, Painel "GitHub & Progresso" no Hub do Projeto e badge `#N` no Kanban
-  - [ ] Testes Vitest + Supertest (`criptografia.test.ts` e `github.test.ts`)
+  - [x] Testes Vitest + Supertest (`criptografia.test.ts` e `github.test.ts`)
 
 - **Etapa 4 — Integração com Gmail**
-  - [ ] Coleção `emails_projetos_vinculos` (Doc ID `{id_usuario}_{gmail_thread_id}`) + presets de templates `tipo = 'email'`
-  - [ ] Fluxo Google OAuth 2.0 server-side (`auth-url`, `callback` → `/settings?aba=integracoes&gmail=conectado`, renovação automática com lock + `GMAIL_REAUTH_NECESSARIA`)
-  - [ ] Endpoints `/api/integracoes/gmail/*` (threads, mensagens MIME, anexos binários, envio RFC 2822/2047 com anexo automático de PDF de contrato, resposta na thread, toggle `UNREAD`)
-  - [ ] UI `src/componentes/emails/` embutida nas abas E-mails de `/clientes/:clienteId` e `/projetos/:projetoId` (sanitização dupla `sanitize-html` + `DOMPurify` + `iframe sandbox`, banner 7 dias Testing)
-  - [ ] Testes Vitest + Supertest (`gmail.test.ts` e `sanitizador-email.test.ts`)
+  - [x] Coleção `emails_projetos_vinculos` (Doc ID `{id_usuario}_{gmail_thread_id}`) + presets de templates `tipo = 'email'`
+  - [x] Fluxo Google OAuth 2.0 server-side (`auth-url`, `callback` → `/settings?aba=integracoes&gmail=conectado`, renovação automática com lock + `GMAIL_REAUTH_NECESSARIA`)
+  - [x] Endpoints `/api/integracoes/gmail/*` (threads, mensagens MIME, anexos binários, envio RFC 2822/2047 com anexo automático de PDF de contrato, resposta na thread, toggle `UNREAD`)
+  - [x] UI `src/componentes/emails/` embutida nas abas E-mails de `/clientes/:clienteId` e `/projetos/:projetoId` (sanitização dupla `sanitize-html` + `DOMPurify` + `iframe sandbox`, banner 7 dias Testing)
+  - [x] Testes Vitest + Supertest (`gmail.test.ts` e `sanitizador-email.test.ts`)
 
 - **Fase 2 — Backlog Futuro (Pós-MVP)**
   - [ ] Portal do Cliente (`/portal/:token`) via endpoints `api_sgdi/` com `firebase-admin` filtrando por `token_portal` + `visivel_cliente = true`
