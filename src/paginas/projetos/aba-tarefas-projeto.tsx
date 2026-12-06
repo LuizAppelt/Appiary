@@ -8,6 +8,7 @@ import {
   IconLayoutKanban,
   IconList,
   IconPlus,
+  IconSparkles,
   IconTrash,
 } from '@tabler/icons-react';
 import { Button } from '@/componentes/base/botao';
@@ -36,6 +37,7 @@ import type {
 } from '@/lib/provedor-dados/tipos';
 import type { ColunaConfigProjeto } from '@/integracoes/firebase/tipos';
 import type { Prioridade } from '@/tipos/quadro';
+import { ModalPlanejamentoIA } from '@/componentes/ia/planejamento/ModalPlanejamentoIA';
 import { cn } from '@/lib/utilitarios';
 
 const COLUNAS_PADRAO: ColunaConfigProjeto[] = [
@@ -71,8 +73,9 @@ export function AbaTarefasProjeto({
   projeto,
   cartoes,
 }: AbaTarefasProjetoProps) {
-  const { useCreateCard, useUpdateCard, useAtualizarProjeto } =
+  const { useClientes, useCreateCard, useUpdateCard, useAtualizarProjeto } =
     useDataProvider();
+  const { data: clientes = [] } = useClientes();
   const { mutate: criarCartao, isPending: criandoCartao } = useCreateCard();
   const { mutate: atualizarCartao } = useUpdateCard();
   const { mutateAsync: atualizarProjeto, isPending: salvandoColunas } =
@@ -81,6 +84,12 @@ export function AbaTarefasProjeto({
   const [visao, setVisao] = useState<'kanban' | 'lista'>('kanban');
   const [novaTarefaAberta, setNovaTarefaAberta] = useState(false);
   const [editorColunasAberto, setEditorColunasAberto] = useState(false);
+  const [planejamentoIaAberto, setPlanejamentoIaAberto] = useState(false);
+
+  const clienteDoProjeto = useMemo(
+    () => clientes.find((c) => c.id === projeto.id_cliente) ?? null,
+    [clientes, projeto.id_cliente]
+  );
 
   // Form nova tarefa
   const [tituloTarefa, setTituloTarefa] = useState('');
@@ -246,6 +255,16 @@ export function AbaTarefasProjeto({
             type="button"
             variant="outline"
             size="sm"
+            onClick={() => setPlanejamentoIaAberto(true)}
+            className="gap-1.5"
+          >
+            <IconSparkles className="size-4 text-primary" />
+            Planejar com IA
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
             onClick={abrirEditorColunas}
             className="gap-1.5"
           >
@@ -263,6 +282,31 @@ export function AbaTarefasProjeto({
           </Button>
         </div>
       </div>
+
+      {/* Empty-state com atalho para Planejar com IA */}
+      {cartoes.length === 0 && (
+        <div className="rounded-lg border border-dashed border-primary/35 bg-primary/5 px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <p className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+              <IconSparkles className="size-4 text-primary" />
+              Comece o backlog em segundos com IA
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Gere fases, tarefas estimadas e checklists a partir da descrição
+              do projeto e revise tudo antes de aplicar.
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setPlanejamentoIaAberto(true)}
+            className="gap-1.5"
+          >
+            <IconSparkles className="size-4" />
+            Planejar com IA
+          </Button>
+        </div>
+      )}
 
       {/* Visão Kanban */}
       {visao === 'kanban' ? (
@@ -333,6 +377,14 @@ export function AbaTarefasProjeto({
                             <span className="inline-flex items-center gap-1 text-muted-foreground">
                               <IconClock className="size-3" />
                               {cartao.horas_estimadas}h
+                            </span>
+                          )}
+                          {cartao.origem === 'ia' && (
+                            <span
+                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/25 font-medium"
+                              title="Tarefa criada com auxílio da IA"
+                            >
+                              ✨ IA
                             </span>
                           )}
                           {cartao.fora_escopo && (
@@ -411,12 +463,22 @@ export function AbaTarefasProjeto({
                   return (
                     <tr key={cartao.id}>
                       <td className="font-medium">
-                        <Link
-                          to={`/board/${cartao.id}`}
-                          className="hover:text-primary transition-colors"
-                        >
-                          {cartao.titulo || cartao.title}
-                        </Link>
+                        <div className="flex items-center gap-2">
+                          <Link
+                            to={`/board/${cartao.id}`}
+                            className="hover:text-primary transition-colors"
+                          >
+                            {cartao.titulo || cartao.title}
+                          </Link>
+                          {cartao.origem === 'ia' && (
+                            <span
+                              className="inline-flex items-center gap-0.5 text-[11px] px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/25 font-medium"
+                              title="Tarefa criada com auxílio da IA"
+                            >
+                              ✨ IA
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td>
                         <Select
@@ -659,6 +721,15 @@ export function AbaTarefasProjeto({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Modal Planejamento de Projeto com IA */}
+      <ModalPlanejamentoIA
+        aberto={planejamentoIaAberto}
+        aoMudarAberto={setPlanejamentoIaAberto}
+        projeto={projeto}
+        cliente={clienteDoProjeto}
+        cartoesExistentes={cartoes}
+      />
     </div>
   );
 }

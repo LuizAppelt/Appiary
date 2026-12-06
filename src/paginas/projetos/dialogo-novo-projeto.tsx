@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { IconSparkles, IconTemplate, IconPlus } from '@tabler/icons-react';
+import {
+  IconCheck,
+  IconSparkles,
+  IconTemplate,
+  IconPlus,
+} from '@tabler/icons-react';
 import {
   Dialog,
   DialogContent,
@@ -31,6 +36,7 @@ import type {
   TipoCobrancaProjeto,
 } from '@/integracoes/firebase/tipos';
 import type { Projeto, TemplateFms } from '@/lib/provedor-dados/tipos';
+import { ModalPlanejamentoIA } from '@/componentes/ia/planejamento/ModalPlanejamentoIA';
 import { cn } from '@/lib/utilitarios';
 import { STATUS_PROJETO_OPCOES } from './constantes-projetos';
 
@@ -116,6 +122,9 @@ export function DialogoNovoProjeto({
   const [dataInicio, setDataInicio] = useState('');
   const [dataEntrega, setDataEntrega] = useState('');
   const [erroValidacao, setErroValidacao] = useState<string | null>(null);
+  const [projetoCriadoRecente, setProjetoCriadoRecente] =
+    useState<Projeto | null>(null);
+  const [modalIaAberto, setModalIaAberto] = useState(false);
 
   const opcoesTemplates = useMemo<OpcaoTemplateProjeto[]>(() => {
     const lista: OpcaoTemplateProjeto[] = templatesSalvos.map(
@@ -152,6 +161,8 @@ export function DialogoNovoProjeto({
   useEffect(() => {
     if (!aberto) return;
     setErroValidacao(null);
+    setProjetoCriadoRecente(null);
+    setModalIaAberto(false);
     if (projetoEdicao) {
       setModo('zero');
       setIdCliente(projetoEdicao.id_cliente);
@@ -284,8 +295,7 @@ export function DialogoNovoProjeto({
         data_inicio: dataInicio || null,
         data_entrega: dataEntrega || null,
       });
-      aoMudarAberto(false);
-      aoSalvar?.(criado.id);
+      setProjetoCriadoRecente(criado);
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : 'Erro ao salvar projeto.';
@@ -293,19 +303,95 @@ export function DialogoNovoProjeto({
     }
   };
 
+  const clienteProjetoCriado = useMemo(
+    () =>
+      projetoCriadoRecente
+        ? clientes.find((c) => c.id === projetoCriadoRecente.id_cliente) ?? null
+        : null,
+    [clientes, projetoCriadoRecente]
+  );
+
+  const finalizarAposCriacao = () => {
+    const idCriado = projetoCriadoRecente?.id;
+    setProjetoCriadoRecente(null);
+    setModalIaAberto(false);
+    aoMudarAberto(false);
+    if (idCriado) {
+      aoSalvar?.(idCriado);
+    }
+  };
+
   return (
-    <Dialog open={aberto} onOpenChange={aoMudarAberto}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>
-            {projetoEdicao ? 'Editar Projeto' : 'Novo Projeto'}
-          </DialogTitle>
-          <DialogDescription>
-            {projetoEdicao
-              ? 'Atualize escopo financeiro, prazos e status do projeto.'
-              : 'Crie um projeto do zero ou instancie colunas, tarefas e checklists automaticamente a partir de um template.'}
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <Dialog
+        open={aberto && !modalIaAberto}
+        onOpenChange={(proximo) => {
+          if (!proximo && projetoCriadoRecente) {
+            finalizarAposCriacao();
+            return;
+          }
+          aoMudarAberto(proximo);
+        }}
+      >
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          {projetoCriadoRecente ? (
+            <div className="space-y-4 py-2">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <span className="inline-flex items-center justify-center size-7 rounded-full bg-emerald-500/15 text-emerald-600">
+                    <IconCheck className="size-4" />
+                  </span>
+                  Projeto criado com sucesso!
+                </DialogTitle>
+                <DialogDescription>
+                  O projeto <strong>{projetoCriadoRecente.titulo}</strong> já
+                  está salvo. Deseja usar a IA para estruturar fases, tarefas e
+                  checklists automaticamente agora?
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="rounded-lg border border-primary/25 bg-primary/5 p-4 space-y-2">
+                <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+                  <IconSparkles className="size-4" />
+                  Passo 2 (Opcional): Planejar com IA
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  A IA analisa o escopo, prazo e meta de valor/hora do projeto,
+                  sugere tarefas executáveis com checklists e permite editar
+                  tudo antes de enviar ao Kanban.
+                </p>
+              </div>
+
+              <DialogFooter className="pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={finalizarAposCriacao}
+                >
+                  Agora não, abrir projeto
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => setModalIaAberto(true)}
+                  className="gap-1.5"
+                >
+                  <IconSparkles className="size-4" />
+                  Planejar com IA
+                </Button>
+              </DialogFooter>
+            </div>
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle>
+                  {projetoEdicao ? 'Editar Projeto' : 'Novo Projeto'}
+                </DialogTitle>
+                <DialogDescription>
+                  {projetoEdicao
+                    ? 'Atualize escopo financeiro, prazos e status do projeto.'
+                    : 'Crie um projeto do zero ou instancie colunas, tarefas e checklists automaticamente a partir de um template.'}
+                </DialogDescription>
+              </DialogHeader>
 
         {!projetoEdicao && (
           <Tabs
@@ -546,9 +632,29 @@ export function DialogoNovoProjeto({
                 ? 'Criar a partir do template'
                 : 'Criar projeto'}
             </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+              </DialogFooter>
+            </form>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {projetoCriadoRecente && (
+        <ModalPlanejamentoIA
+          aberto={modalIaAberto}
+          aoMudarAberto={(proximo) => {
+            setModalIaAberto(proximo);
+            if (!proximo) {
+              finalizarAposCriacao();
+            }
+          }}
+          projeto={projetoCriadoRecente}
+          cliente={clienteProjetoCriado}
+          aoAplicar={() => {
+            finalizarAposCriacao();
+          }}
+        />
+      )}
+    </>
   );
 }
