@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import { config } from './config/env.js';
 import { formatadorJson } from './middlewares/formatador-json.js';
 import { rotaNaoEncontrada, manipuladorErros } from './middlewares/manipulador-erros.js';
 import { rotasApi } from './rotas/index.js';
@@ -7,17 +8,39 @@ import { rotasApi } from './rotas/index.js';
 export function criarApp() {
   const app = express();
 
-  // Permite CORS para integrações seguras entre sistemas
+  // CORS allowlist baseada em config.corsOrigensPermitidas (permite chamadas sem Origin: Supertest, curl, webhooks)
   app.use(
     cors({
-      origin: '*',
+      origin(origin, callback) {
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+
+        if (
+          config.corsOrigensPermitidas.includes('*') ||
+          config.corsOrigensPermitidas.includes(origin)
+        ) {
+          callback(null, true);
+          return;
+        }
+
+        callback(null, false);
+      },
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'X-API-Key'],
     })
   );
 
-  // Parser de JSON com suporte a até 2MB
-  app.use(express.json({ limit: '2mb' }));
+  // Parser de JSON com suporte a até 5MB e preservação de req.rawBody (ex.: validação HMAC de webhooks)
+  app.use(
+    express.json({
+      limit: '5mb',
+      verify: (req, _res, buf) => {
+        (req as express.Request).rawBody = buf;
+      },
+    })
+  );
 
   // Middleware para garantir Content-Type JSON padrão
   app.use('/api', formatadorJson);

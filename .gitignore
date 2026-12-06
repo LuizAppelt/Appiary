@@ -12,6 +12,22 @@ dist
 dist-ssr
 *.local
 .env
+.env.*
+!.env.example
+!api_sgdi/.env.example
+
+# Firebase & Emulators
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+pubsub-debug.log*
+storage-debug.log*
+auth-debug.log*
+database-debug.log*
+emulator-data/
+*firebase-adminsdk*.json
+serviceAccountKey*.json
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

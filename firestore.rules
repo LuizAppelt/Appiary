@@ -1,0 +1,790 @@
+rules_version = '2';
+
+// ==============================================================================
+// SGDI Freela (FMS) — Cloud Firestore Security Rules
+// ==============================================================================
+// Contrato canônico: ARQUITETURA_FIREBASE.md
+// Estratégia: Isolamento estrito multi-tenant por `id_usuario == request.auth.uid`
+// em O(1) (zero `get()` extras nas regras, otimizado para plano Spark R$ 0/mês).
+// ==============================================================================
+//
+// Assumed Data Model (Contrato Canônico — 16 Coleções)
+// ------------------------------------------------------------------------------
+// 1. usuarios/{uid}
+//    - id_usuario: string (required, == uid, immutable)
+//    - nome_completo: string (required, 1..120)
+//    - iniciais: string (required, 1..4)
+//    - email: string (required, email <= 254)
+//    - funcao: string (required, enum, client create: 'Membro'|'member', immutable)
+//    - status: string (required, enum, client create: 'active', immutable)
+//    - tema: string (required, 'light'|'dark'|'system')
+//    - url_avatar: string|null (required, http/https URL <= 2048 ou null)
+//    - convidado_em: string|timestamp|null (required, ISO-8601 ou null)
+//    - criado_em: string|timestamp (required, ISO-8601, immutable)
+//    - atualizado_em: string|timestamp (optional, ISO-8601)
+//    - cores_colunas: map|null (optional, <= 20 chaves)
+//    - documento, telefone, endereco, cidade, uf: string|null (optional)
+//    - tipo_prestador: 'PF'|'PJ'|null (optional)
+//
+// 2. cartoes/{cartaoId}
+//    - id_usuario, titulo, descricao, coluna, prioridade, data_vencimento,
+//      posicao, ids_responsaveis, criado_em (required)
+//    - atualizado_em, cor, complexidade, id_projeto, horas_estimadas,
+//      fora_escopo, origem, visivel_cliente, aprovacao_cliente,
+//      github_issue_id, github_issue_number, github_issue_url,
+//      github_issue_state, github_pr_number, github_pr_url, github_labels,
+//      github_milestone, github_synced_at, github_remote_updated_at (optional)
+//
+// 3. checklists/{checklistId}
+//    - id_usuario, id_cartao, titulo, posicao (0..4), criado_em (required)
+//    - prioridade, atualizado_em (optional)
+//
+// 4. itens_checklist/{itemId}
+//    - id_usuario, id_checklist, titulo, esta_concluido, posicao, criado_em (required)
+//    - id_cartao, atualizado_em (optional)
+//
+// 5. comentarios/{comentarioId}
+//    - id_usuario, id_cartao, id_autor, conteudo, criado_em (required)
+//    - autor_nome, visivel_cliente, autor_externo_nome, atualizado_em (optional)
+//
+// 6. logs_auditoria/{logId} [APPEND-ONLY: update e delete bloqueados]
+//    - id_usuario, usuario_nome, usuario_email, acao, entidade, entidade_id,
+//      entidade_titulo, detalhes, metadados, criado_em (required)
+//
+// 7. clientes/{clienteId} [FMS Etapa 1]
+//    - id_usuario, nome, email, email_lower, status, notas, criado_em,
+//      atualizado_em (required)
+//    - empresa, telefone, documento, endereco (optional)
+//
+// 8. projetos/{projetoId} [FMS Etapa 1]
+//    - id_usuario, id_cliente, titulo, descricao, status, tipo_cobranca,
+//      valor_total, valor_hora_meta, horas_estimadas, colunas_config,
+//      github_branch_padrao, github_sync_ativo, github_resumo_cache,
+//      token_portal, portal_ativo, criado_em, atualizado_em (required)
+//    - data_inicio, data_entrega, github_repo_owner, github_repo_nome,
+//      github_repo_url, github_ultimo_sync_em (optional)
+//
+// 9. templates/{templateId} [FMS Etapa 1]
+//    - id_usuario, tipo, titulo, descricao, conteudo_texto, estrutura_json,
+//      variaveis, criado_em, atualizado_em (required)
+//
+// 10. contratos/{contratoId} [FMS Etapa 1]
+//    - id_usuario, id_cliente, titulo, conteudo_markdown, valor, status,
+//      gerado_por_ia, metadados_ia, token_assinatura, criado_em,
+//      atualizado_em (required)
+//    - id_projeto, id_template, arquivo_pdf_path, assinado_em,
+//      assinatura_nome, assinatura_ip (optional)
+//
+// 11. registros_tempo/{registroId} [FMS Etapa 1]
+//    - id_usuario, id_cartao, id_projeto, iniciado_em, finalizado_em,
+//      duracao_segundos, motivo_pausa, tipo, faturavel, criado_em (required)
+//    - atualizado_em (optional)
+//
+// 12. anexos/{anexoId} [FMS Etapa 1]
+//    - id_usuario, entidade_tipo, entidade_id, nome_arquivo, mime_type,
+//      tamanho_bytes, bucket, storage_path, visivel_cliente, criado_em (required)
+//    - atualizado_em (optional)
+//
+// 13. integracoes_usuario/{id_usuario}_{provedor} [BACKEND-ONLY: deny all]
+// 14. projeto_integracao_github/{id_projeto}      [BACKEND-ONLY: deny all]
+// 15. github_webhook_entregas/{delivery_id}       [BACKEND-ONLY: deny all]
+//
+// 16. emails_projetos_vinculos/{id_usuario}_{gmail_thread_id} [Etapa 4 Gmail]
+//    - id_usuario, id_cliente, id_projeto, gmail_thread_id, assunto,
+//      ultima_interacao_em, criado_em (required)
+//    - atualizado_em (optional)
+// ==============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ==========================================================================
+    // Helper Functions (Autenticação, Propriedade e Validação de Primitivos)
+    // ==========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.id_usuario == request.auth.uid;
+    }
+
+    function uidUnchanged() {
+      return request.resource.data.id_usuario is string
+        && request.resource.data.id_usuario == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return request.resource.data.id_usuario == resource.data.id_usuario;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isStringInRange(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isNullableString(val, minLen, maxLen) {
+      return val == null || isStringInRange(val, minLen, maxLen);
+    }
+
+    function isOptionalNullableString(data, field, minLen, maxLen) {
+      return !(field in data) || isNullableString(data[field], minLen, maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 3
+        && email.size() <= 254
+        && email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidUrl(url) {
+      return url is string
+        && url.size() >= 8
+        && url.size() <= 2048
+        && url.matches('^https?://.*');
+    }
+
+    function isNullableUrl(val) {
+      return val == null || isValidUrl(val);
+    }
+
+    function isOptionalNullableUrl(data, field) {
+      return !(field in data) || isNullableUrl(data[field]);
+    }
+
+    // Aceita string ISO-8601 UTC canônica ou Firestore Timestamp (compatibilidade)
+    function isValidIsoDateTime(val) {
+      return val is timestamp
+        || (val is string
+          && val.size() >= 19
+          && val.size() <= 40
+          && val.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$'));
+    }
+
+    function isNullableIsoDateTime(val) {
+      return val == null || isValidIsoDateTime(val);
+    }
+
+    function isOptionalIsoDateTime(data, field) {
+      return !(field in data) || isValidIsoDateTime(data[field]);
+    }
+
+    function isOptionalNullableIsoDateTime(data, field) {
+      return !(field in data) || isNullableIsoDateTime(data[field]);
+    }
+
+    // Aceita data pura 'YYYY-MM-DD' ou ISO-8601 completa
+    function isValidDateOrIso(val) {
+      return (val is string
+          && val.size() == 10
+          && val.matches('^\\d{4}-\\d{2}-\\d{2}$'))
+        || isValidIsoDateTime(val);
+    }
+
+    function isNullableDateOrIso(val) {
+      return val == null || isValidDateOrIso(val);
+    }
+
+    function isOptionalNullableDateOrIso(data, field) {
+      return !(field in data) || isNullableDateOrIso(data[field]);
+    }
+
+    function isNonNegativeInt(val, maxVal) {
+      return val is int && val >= 0 && val <= maxVal;
+    }
+
+    function isOptionalNullableNonNegativeInt(data, field, maxVal) {
+      return !(field in data) || data[field] == null || isNonNegativeInt(data[field], maxVal);
+    }
+
+    function isNonNegativeNumber(val, maxVal) {
+      return (val is int || val is float) && val >= 0 && val <= maxVal;
+    }
+
+    function isValidMapSize(m, maxKeys) {
+      return m is map && m.keys().size() <= maxKeys;
+    }
+
+    function isValidStringList(lst, maxSize, maxItemLen) {
+      return lst is list
+        && lst.size() <= maxSize
+        && (lst.size() == 0 || (lst[0] is string && lst[0].size() >= 1 && lst[0].size() <= maxItemLen));
+    }
+
+    function isValidToken(val) {
+      return val is string
+        && val.size() >= 16
+        && val.size() <= 128
+        && val.matches('^[a-zA-Z0-9_-]{16,128}$');
+    }
+
+    function isScopedStoragePath(path, bucket) {
+      return path is string
+        && path.size() >= 5
+        && path.size() <= 512
+        && !path.matches('.*\\.\\..*')
+        && path.matches('^(' + bucket + '/)?' + request.auth.uid + '/.+');
+    }
+
+    // ==========================================================================
+    // Domain Validators (Invocados obrigatoriamente em CREATE e UPDATE)
+    // ==========================================================================
+
+    function isValidUsuario(data, uid) {
+      return hasRequiredFields([
+          'id_usuario', 'nome_completo', 'iniciais', 'email', 'funcao',
+          'status', 'tema', 'url_avatar', 'convidado_em', 'criado_em'
+        ])
+        && hasOnlyAllowedFields([
+          'id_usuario', 'nome_completo', 'iniciais', 'email', 'funcao',
+          'status', 'tema', 'cores_colunas', 'url_avatar', 'convidado_em',
+          'criado_em', 'atualizado_em', 'documento', 'telefone', 'endereco',
+          'cidade', 'uf', 'tipo_prestador'
+        ])
+        && data.id_usuario == uid
+        && isStringInRange(data.nome_completo, 1, 120)
+        && isStringInRange(data.iniciais, 1, 4)
+        && isValidEmail(data.email)
+        && data.funcao in ['owner', 'admin', 'member', 'Membro', 'Administrador', 'Proprietário']
+        && data.status in ['active', 'pending', 'removed']
+        && data.tema in ['light', 'dark', 'system']
+        && isNullableUrl(data.url_avatar)
+        && isNullableIsoDateTime(data.convidado_em)
+        && isValidIsoDateTime(data.criado_em)
+        && isOptionalIsoDateTime(data, 'atualizado_em')
+        && (!('cores_colunas' in data) || data.cores_colunas == null || isValidMapSize(data.cores_colunas, 20))
+        && isOptionalNullableString(data, 'documento', 0, 32)
+        && isOptionalNullableString(data, 'telefone', 0, 32)
+        && isOptionalNullableString(data, 'endereco', 0, 300)
+        && isOptionalNullableString(data, 'cidade', 0, 100)
+        && isOptionalNullableString(data, 'uf', 0, 4)
+        && (!('tipo_prestador' in data) || data.tipo_prestador == null || data.tipo_prestador in ['PF', 'PJ']);
+    }
+
+    function isValidCartao(data) {
+      return hasRequiredFields([
+          'id_usuario', 'titulo', 'descricao', 'coluna', 'prioridade',
+          'data_vencimento', 'posicao', 'ids_responsaveis', 'criado_em'
+        ])
+        && hasOnlyAllowedFields([
+          'id_usuario', 'titulo', 'descricao', 'coluna', 'prioridade',
+          'data_vencimento', 'posicao', 'ids_responsaveis', 'criado_em',
+          'atualizado_em', 'cor', 'complexidade', 'id_projeto',
+          'horas_estimadas', 'fora_escopo', 'origem', 'visivel_cliente',
+          'aprovacao_cliente', 'github_issue_id', 'github_issue_number',
+          'github_issue_url', 'github_issue_state', 'github_pr_number',
+          'github_pr_url', 'github_labels', 'github_milestone',
+          'github_synced_at', 'github_remote_updated_at'
+        ])
+        && isStringInRange(data.titulo, 1, 200)
+        && isStringInRange(data.descricao, 0, 10000)
+        && isStringInRange(data.coluna, 1, 64)
+        && data.coluna.matches('^[a-zA-Z0-9_-]{1,64}$')
+        && data.prioridade in ['low', 'medium', 'high']
+        && isNullableDateOrIso(data.data_vencimento)
+        && isNonNegativeInt(data.posicao, 100000)
+        && isValidStringList(data.ids_responsaveis, 50, 128)
+        && isValidIsoDateTime(data.criado_em)
+        && isOptionalIsoDateTime(data, 'atualizado_em')
+        && isOptionalNullableString(data, 'cor', 0, 32)
+        && (!('complexidade' in data) || data.complexidade in ['low', 'medium', 'high', 'very-high'])
+        && isOptionalNullableString(data, 'id_projeto', 1, 128)
+        && (!('horas_estimadas' in data) || isNonNegativeNumber(data.horas_estimadas, 100000))
+        && (!('fora_escopo' in data) || data.fora_escopo is bool)
+        && (!('origem' in data) || data.origem in ['manual', 'ia', 'github', 'template'])
+        && (!('visivel_cliente' in data) || data.visivel_cliente is bool)
+        && (!('aprovacao_cliente' in data) || data.aprovacao_cliente in ['nao_requerida', 'pendente', 'aprovado', 'ajustes'])
+        && isOptionalNullableNonNegativeInt(data, 'github_issue_id', 999999999999)
+        && isOptionalNullableNonNegativeInt(data, 'github_issue_number', 10000000)
+        && isOptionalNullableUrl(data, 'github_issue_url')
+        && (!('github_issue_state' in data) || data.github_issue_state == null || data.github_issue_state in ['open', 'closed'])
+        && isOptionalNullableNonNegativeInt(data, 'github_pr_number', 10000000)
+        && isOptionalNullableUrl(data, 'github_pr_url')
+        && (!('github_labels' in data) || isValidStringList(data.github_labels, 50, 100))
+        && isOptionalNullableString(data, 'github_milestone', 0, 200)
+        && isOptionalNullableIsoDateTime(data, 'github_synced_at')
+        && isOptionalNullableIsoDateTime(data, 'github_remote_updated_at');
+    }
+
+    function isValidChecklist(data) {
+      return hasRequiredFields([
+          'id_usuario', 'id_cartao', 'titulo', 'posicao', 'criado_em'
+        ])
+        && hasOnlyAllowedFields([
+          'id_usuario', 'id_cartao', 'titulo', 'prioridade', 'posicao',
+          'criado_em', 'atualizado_em'
+        ])
+        && isStringInRange(data.id_cartao, 1, 128)
+        && isStringInRange(data.titulo, 1, 200)
+        && (!('prioridade' in data) || data.prioridade in ['low', 'medium', 'high'])
+        && isNonNegativeInt(data.posicao, 4)
+        && isValidIsoDateTime(data.criado_em)
+        && isOptionalIsoDateTime(data, 'atualizado_em');
+    }
+
+    function isValidItemChecklist(data) {
+      return hasRequiredFields([
+          'id_usuario', 'id_checklist', 'titulo', 'esta_concluido',
+          'posicao', 'criado_em'
+        ])
+        && hasOnlyAllowedFields([
+          'id_usuario', 'id_cartao', 'id_checklist', 'titulo',
+          'esta_concluido', 'posicao', 'criado_em', 'atualizado_em'
+        ])
+        && isOptionalNullableString(data, 'id_cartao', 1, 128)
+        && isStringInRange(data.id_checklist, 1, 128)
+        && isStringInRange(data.titulo, 1, 500)
+        && data.esta_concluido is bool
+        && isNonNegativeInt(data.posicao, 1000)
+        && isValidIsoDateTime(data.criado_em)
+        && isOptionalIsoDateTime(data, 'atualizado_em');
+    }
+
+    function isValidComentario(data) {
+      return hasRequiredFields([
+          'id_usuario', 'id_cartao', 'id_autor', 'conteudo', 'criado_em'
+        ])
+        && hasOnlyAllowedFields([
+          'id_usuario', 'id_cartao', 'id_autor', 'autor_nome', 'conteudo',
+          'visivel_cliente', 'autor_externo_nome', 'criado_em', 'atualizado_em'
+        ])
+        && isStringInRange(data.id_cartao, 1, 128)
+        && isStringInRange(data.id_autor, 1, 128)
+        && isOptionalNullableString(data, 'autor_nome', 0, 120)
+        && isStringInRange(data.conteudo, 1, 5000)
+        && (!('visivel_cliente' in data) || data.visivel_cliente is bool)
+        && isOptionalNullableString(data, 'autor_externo_nome', 1, 120)
+        && isValidIsoDateTime(data.criado_em)
+        && isOptionalIsoDateTime(data, 'atualizado_em');
+    }
+
+    function isValidLogAuditoria(data) {
+      return hasRequiredFields([
+          'id_usuario', 'usuario_nome', 'usuario_email', 'acao', 'entidade',
+          'entidade_id', 'entidade_titulo', 'detalhes', 'metadados', 'criado_em'
+        ])
+        && hasOnlyAllowedFields([
+          'id_usuario', 'usuario_nome', 'usuario_email', 'acao', 'entidade',
+          'entidade_id', 'entidade_titulo', 'detalhes', 'metadados', 'criado_em'
+        ])
+        && isStringInRange(data.usuario_nome, 1, 120)
+        && (data.usuario_email == null || isValidEmail(data.usuario_email))
+        && data.acao in [
+          'CRIACAO', 'ATUALIZACAO', 'EXCLUSAO', 'MOVIMENTACAO', 'STATUS',
+          'CRONOMETRO', 'CONFIGURACAO', 'ACESSO', 'IA_PLANEJAMENTO',
+          'SYNC_GITHUB', 'ENVIO_EMAIL'
+        ]
+        && data.entidade in [
+          'Demanda', 'Checklist', 'Comentário', 'Cronômetro', 'Sistema',
+          'Perfil', 'Cliente', 'Projeto', 'Contrato', 'Template', 'IA',
+          'GitHub', 'Email'
+        ]
+        && isNullableString(data.entidade_id, 1, 128)
+        && isNullableString(data.entidade_titulo, 0, 300)
+        && isStringInRange(data.detalhes, 1, 2000)
+        && (data.metadados == null || isValidMapSize(data.metadados, 30))
+        && isValidIsoDateTime(data.criado_em);
+    }
+
+    function isValidCliente(data) {
+      return hasRequiredFields([
+          'id_usuario', 'nome', 'email', 'email_lower', 'status', 'notas',
+          'criado_em', 'atualizado_em'
+        ])
+        && hasOnlyAllowedFields([
+          'id_usuario', 'nome', 'email', 'email_lower', 'status', 'notas',
+          'empresa', 'telefone', 'documento', 'endereco', 'criado_em',
+          'atualizado_em'
+        ])
+        && isStringInRange(data.nome, 1, 150)
+        && isValidEmail(data.email)
+        && isValidEmail(data.email_lower)
+        && data.email_lower == data.email.lower()
+        && data.status in ['lead', 'ativo', 'pausado', 'arquivado']
+        && isStringInRange(data.notas, 0, 5000)
+        && isOptionalNullableString(data, 'empresa', 0, 150)
+        && isOptionalNullableString(data, 'telefone', 0, 32)
+        && isOptionalNullableString(data, 'documento', 0, 32)
+        && isOptionalNullableString(data, 'endereco', 0, 300)
+        && isValidIsoDateTime(data.criado_em)
+        && isValidIsoDateTime(data.atualizado_em);
+    }
+
+    function isValidProjeto(data) {
+      return hasRequiredFields([
+          'id_usuario', 'id_cliente', 'titulo', 'descricao', 'status',
+          'tipo_cobranca', 'valor_total', 'valor_hora_meta', 'horas_estimadas',
+          'colunas_config', 'github_branch_padrao', 'github_sync_ativo',
+          'github_resumo_cache', 'token_portal', 'portal_ativo', 'criado_em',
+          'atualizado_em'
+        ])
+        && hasOnlyAllowedFields([
+          'id_usuario', 'id_cliente', 'titulo', 'descricao', 'status',
+          'tipo_cobranca', 'valor_total', 'valor_hora_meta', 'horas_estimadas',
+          'colunas_config', 'github_branch_padrao', 'github_sync_ativo',
+          'github_resumo_cache', 'token_portal', 'portal_ativo', 'criado_em',
+          'atualizado_em', 'data_inicio', 'data_entrega', 'github_repo_owner',
+          'github_repo_nome', 'github_repo_url', 'github_ultimo_sync_em'
+        ])
+        && isStringInRange(data.id_cliente, 1, 128)
+        && isStringInRange(data.titulo, 1, 200)
+        && isStringInRange(data.descricao, 0, 10000)
+        && data.status in [
+          'lead', 'proposta', 'em_andamento', 'revisao', 'pausado',
+          'concluido', 'cancelado'
+        ]
+        && data.tipo_cobranca in ['fixo', 'hora', 'recorrente']
+        && isNonNegativeNumber(data.valor_total, 100000000)
+        && isNonNegativeNumber(data.valor_hora_meta, 1000000)
+        && isNonNegativeNumber(data.horas_estimadas, 100000)
+        && data.colunas_config is list
+        && data.colunas_config.size() >= 1
+        && data.colunas_config.size() <= 15
+        && data.colunas_config[0] is map
+        && data.colunas_config[0].keys().hasOnly(['id', 'label', 'icon'])
+        && data.colunas_config[0].keys().hasAll(['id', 'label', 'icon'])
+        && isStringInRange(data.colunas_config[0].id, 1, 64)
+        && isStringInRange(data.colunas_config[0].label, 1, 64)
+        && isStringInRange(data.colunas_config[0].icon, 1, 64)
+        && isStringInRange(data.github_branch_padrao, 1, 128)
+        && data.github_sync_ativo is bool
+        && isValidMapSize(data.github_resumo_cache, 50)
+        && isValidToken(data.token_portal)
+        && data.portal_ativo is bool
+        && isOptionalNullableDateOrIso(data, 'data_inicio')
+        && isOptionalNullableDateOrIso(data, 'data_entrega')
+        && isOptionalNullableString(data, 'github_repo_owner', 1, 100)
+        && isOptionalNullableString(data, 'github_repo_nome', 1, 150)
+        && isOptionalNullableUrl(data, 'github_repo_url')
+        && isOptionalNullableIsoDateTime(data, 'github_ultimo_sync_em')
+        && isValidIsoDateTime(data.criado_em)
+        && isValidIsoDateTime(data.atualizado_em);
+    }
+
+    function isValidTemplate(data) {
+      return hasRequiredFields([
+          'id_usuario', 'tipo', 'titulo', 'descricao', 'conteudo_texto',
+          'estrutura_json', 'variaveis', 'criado_em', 'atualizado_em'
+        ])
+        && hasOnlyAllowedFields([
+          'id_usuario', 'tipo', 'titulo', 'descricao', 'conteudo_texto',
+          'estrutura_json', 'variaveis', 'criado_em', 'atualizado_em'
+        ])
+        && data.tipo in ['projeto', 'checklist', 'contrato', 'proposta', 'email']
+        && isStringInRange(data.titulo, 1, 200)
+        && isStringInRange(data.descricao, 0, 2000)
+        && isStringInRange(data.conteudo_texto, 0, 50000)
+        && isValidMapSize(data.estrutura_json, 100)
+        && isValidStringList(data.variaveis, 100, 100)
+        && isValidIsoDateTime(data.criado_em)
+        && isValidIsoDateTime(data.atualizado_em);
+    }
+
+    function isValidContrato(data) {
+      return hasRequiredFields([
+          'id_usuario', 'id_cliente', 'titulo', 'conteudo_markdown', 'valor',
+          'status', 'gerado_por_ia', 'metadados_ia', 'token_assinatura',
+          'criado_em', 'atualizado_em'
+        ])
+        && hasOnlyAllowedFields([
+          'id_usuario', 'id_cliente', 'titulo', 'conteudo_markdown', 'valor',
+          'status', 'gerado_por_ia', 'metadados_ia', 'token_assinatura',
+          'criado_em', 'atualizado_em', 'id_projeto', 'id_template',
+          'arquivo_pdf_path', 'assinado_em', 'assinatura_nome', 'assinatura_ip'
+        ])
+        && isStringInRange(data.id_cliente, 1, 128)
+        && isStringInRange(data.titulo, 1, 200)
+        && isStringInRange(data.conteudo_markdown, 0, 100000)
+        && isNonNegativeNumber(data.valor, 100000000)
+        && data.status in [
+          'rascunho', 'enviado', 'visualizado', 'assinado', 'recusado', 'cancelado'
+        ]
+        && data.gerado_por_ia is bool
+        && isValidMapSize(data.metadados_ia, 50)
+        && isValidToken(data.token_assinatura)
+        && isOptionalNullableString(data, 'id_projeto', 1, 128)
+        && isOptionalNullableString(data, 'id_template', 1, 128)
+        && (!('arquivo_pdf_path' in data) || data.arquivo_pdf_path == null || isScopedStoragePath(data.arquivo_pdf_path, 'contratos-pdf'))
+        && isOptionalNullableIsoDateTime(data, 'assinado_em')
+        && isOptionalNullableString(data, 'assinatura_nome', 0, 150)
+        && isOptionalNullableString(data, 'assinatura_ip', 0, 64)
+        && isValidIsoDateTime(data.criado_em)
+        && isValidIsoDateTime(data.atualizado_em);
+    }
+
+    function isValidRegistroTempo(data) {
+      return hasRequiredFields([
+          'id_usuario', 'id_cartao', 'id_projeto', 'iniciado_em',
+          'finalizado_em', 'duracao_segundos', 'motivo_pausa', 'tipo',
+          'faturavel', 'criado_em'
+        ])
+        && hasOnlyAllowedFields([
+          'id_usuario', 'id_cartao', 'id_projeto', 'iniciado_em',
+          'finalizado_em', 'duracao_segundos', 'motivo_pausa', 'tipo',
+          'faturavel', 'criado_em', 'atualizado_em'
+        ])
+        && isStringInRange(data.id_cartao, 1, 128)
+        && isNullableString(data.id_projeto, 1, 128)
+        && isValidIsoDateTime(data.iniciado_em)
+        && isNullableIsoDateTime(data.finalizado_em)
+        && isNonNegativeInt(data.duracao_segundos, 31536000)
+        && isNullableString(data.motivo_pausa, 0, 500)
+        && data.tipo in ['sessao', 'pausa', 'conclusao', 'manual']
+        && data.faturavel is bool
+        && isValidIsoDateTime(data.criado_em)
+        && isOptionalIsoDateTime(data, 'atualizado_em');
+    }
+
+    function isValidAnexo(data) {
+      return hasRequiredFields([
+          'id_usuario', 'entidade_tipo', 'entidade_id', 'nome_arquivo',
+          'mime_type', 'tamanho_bytes', 'bucket', 'storage_path',
+          'visivel_cliente', 'criado_em'
+        ])
+        && hasOnlyAllowedFields([
+          'id_usuario', 'entidade_tipo', 'entidade_id', 'nome_arquivo',
+          'mime_type', 'tamanho_bytes', 'bucket', 'storage_path',
+          'visivel_cliente', 'criado_em', 'atualizado_em'
+        ])
+        && data.entidade_tipo in ['projeto', 'cartao', 'contrato', 'cliente']
+        && isStringInRange(data.entidade_id, 1, 128)
+        && isStringInRange(data.nome_arquivo, 1, 255)
+        && isNullableString(data.mime_type, 1, 128)
+        && isNonNegativeInt(data.tamanho_bytes, 26214400)
+        && data.bucket in ['contratos-pdf', 'entregaveis-projetos']
+        && isScopedStoragePath(data.storage_path, data.bucket)
+        && data.visivel_cliente is bool
+        && isValidIsoDateTime(data.criado_em)
+        && isOptionalIsoDateTime(data, 'atualizado_em');
+    }
+
+    function isValidEmailProjetoVinculo(data) {
+      return hasRequiredFields([
+          'id_usuario', 'id_cliente', 'id_projeto', 'gmail_thread_id',
+          'assunto', 'ultima_interacao_em', 'criado_em'
+        ])
+        && hasOnlyAllowedFields([
+          'id_usuario', 'id_cliente', 'id_projeto', 'gmail_thread_id',
+          'assunto', 'ultima_interacao_em', 'criado_em', 'atualizado_em'
+        ])
+        && isNullableString(data.id_cliente, 1, 128)
+        && isNullableString(data.id_projeto, 1, 128)
+        && isStringInRange(data.gmail_thread_id, 1, 128)
+        && data.gmail_thread_id.matches('^[a-zA-Z0-9_-]{1,128}$')
+        && isNullableString(data.assunto, 0, 500)
+        && isNullableIsoDateTime(data.ultima_interacao_em)
+        && isValidIsoDateTime(data.criado_em)
+        && isOptionalIsoDateTime(data, 'atualizado_em');
+    }
+
+    // ==========================================================================
+    // 1. Coleções Atuais (Core SGDI)
+    // ==========================================================================
+
+    // Perfis de usuários — contém PII (email, documento, telefone, endereço):
+    // leitura/escrita estritamente restrita ao próprio usuário (uid == auth.uid).
+    // Auto-escalação de privilégios bloqueada: funcao fixa em Membro/member na
+    // criação e imutável (junto com status) em updates client-side.
+    match /usuarios/{uid} {
+      allow read: if isOwner(uid) || (resource != null && isDocOwner());
+      allow create: if isOwner(uid)
+        && uidUnchanged()
+        && request.resource.data.funcao in ['Membro', 'member']
+        && request.resource.data.status == 'active'
+        && isValidUsuario(request.resource.data, uid);
+      allow update: if isOwner(uid)
+        && isDocOwner()
+        && uidNotModified()
+        && areImmutableFieldsUnchanged(['id_usuario', 'criado_em', 'funcao', 'status'])
+        && isValidUsuario(request.resource.data, uid);
+      allow delete: if false;
+    }
+
+    // Demandas / Cartões do quadro Kanban
+    match /cartoes/{cartaoId} {
+      allow read, delete: if isDocOwner();
+      allow create: if isAuthenticated()
+        && uidUnchanged()
+        && isValidCartao(request.resource.data);
+      allow update: if isDocOwner()
+        && uidNotModified()
+        && areImmutableFieldsUnchanged(['id_usuario', 'criado_em'])
+        && isValidCartao(request.resource.data);
+    }
+
+    // Checklists vinculados a cartões (máx. 5 por cartão: posicao 0..4)
+    match /checklists/{checklistId} {
+      allow read, delete: if isDocOwner();
+      allow create: if isAuthenticated()
+        && uidUnchanged()
+        && isValidChecklist(request.resource.data);
+      allow update: if isDocOwner()
+        && uidNotModified()
+        && areImmutableFieldsUnchanged(['id_usuario', 'id_cartao', 'criado_em'])
+        && isValidChecklist(request.resource.data);
+    }
+
+    // Itens de checklists
+    match /itens_checklist/{itemId} {
+      allow read, delete: if isDocOwner();
+      allow create: if isAuthenticated()
+        && uidUnchanged()
+        && isValidItemChecklist(request.resource.data);
+      allow update: if isDocOwner()
+        && uidNotModified()
+        && areImmutableFieldsUnchanged(['id_usuario', 'id_checklist', 'criado_em'])
+        && isValidItemChecklist(request.resource.data);
+    }
+
+    // Comentários de cartões
+    match /comentarios/{comentarioId} {
+      allow read, delete: if isDocOwner();
+      allow create: if isAuthenticated()
+        && uidUnchanged()
+        && isValidComentario(request.resource.data);
+      allow update: if isDocOwner()
+        && uidNotModified()
+        && areImmutableFieldsUnchanged(['id_usuario', 'id_cartao', 'id_autor', 'criado_em'])
+        && isValidComentario(request.resource.data);
+    }
+
+    // Trilha de auditoria — estritamente APPEND-ONLY (imutável após criação)
+    match /logs_auditoria/{logId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated()
+        && uidUnchanged()
+        && isValidLogAuditoria(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // ==========================================================================
+    // 2. Coleções FMS — Etapa 1 (Clientes, Projetos, Templates, Contratos, etc.)
+    // ==========================================================================
+
+    match /clientes/{clienteId} {
+      allow read, delete: if isDocOwner();
+      allow create: if isAuthenticated()
+        && uidUnchanged()
+        && isValidCliente(request.resource.data);
+      allow update: if isDocOwner()
+        && uidNotModified()
+        && areImmutableFieldsUnchanged(['id_usuario', 'criado_em'])
+        && isValidCliente(request.resource.data);
+    }
+
+    match /projetos/{projetoId} {
+      allow read, delete: if isDocOwner();
+      allow create: if isAuthenticated()
+        && uidUnchanged()
+        && isValidProjeto(request.resource.data);
+      allow update: if isDocOwner()
+        && uidNotModified()
+        && areImmutableFieldsUnchanged(['id_usuario', 'criado_em'])
+        && isValidProjeto(request.resource.data);
+    }
+
+    match /templates/{templateId} {
+      allow read, delete: if isDocOwner();
+      allow create: if isAuthenticated()
+        && uidUnchanged()
+        && isValidTemplate(request.resource.data);
+      allow update: if isDocOwner()
+        && uidNotModified()
+        && areImmutableFieldsUnchanged(['id_usuario', 'criado_em'])
+        && isValidTemplate(request.resource.data);
+    }
+
+    match /contratos/{contratoId} {
+      allow read, delete: if isDocOwner();
+      allow create: if isAuthenticated()
+        && uidUnchanged()
+        && isValidContrato(request.resource.data);
+      allow update: if isDocOwner()
+        && uidNotModified()
+        && areImmutableFieldsUnchanged(['id_usuario', 'criado_em'])
+        && isValidContrato(request.resource.data);
+    }
+
+    match /registros_tempo/{registroId} {
+      allow read, delete: if isDocOwner();
+      allow create: if isAuthenticated()
+        && uidUnchanged()
+        && isValidRegistroTempo(request.resource.data);
+      allow update: if isDocOwner()
+        && uidNotModified()
+        && areImmutableFieldsUnchanged(['id_usuario', 'id_cartao', 'criado_em'])
+        && isValidRegistroTempo(request.resource.data);
+    }
+
+    match /anexos/{anexoId} {
+      allow read, delete: if isDocOwner();
+      allow create: if isAuthenticated()
+        && uidUnchanged()
+        && isValidAnexo(request.resource.data);
+      allow update: if isDocOwner()
+        && uidNotModified()
+        && areImmutableFieldsUnchanged([
+          'id_usuario', 'entidade_tipo', 'entidade_id', 'bucket',
+          'storage_path', 'criado_em'
+        ])
+        && isValidAnexo(request.resource.data);
+    }
+
+    // ==========================================================================
+    // 3. Coleções de Integrações & Backend-Only (Etapas 3–4)
+    // ==========================================================================
+
+    // Tokens OAuth/PAT criptografados (AES-256-GCM) — acesso EXCLUSIVO via firebase-admin
+    match /integracoes_usuario/{integracaoId} {
+      allow read, write: if false;
+    }
+
+    // Segredos de webhooks GitHub por projeto — acesso EXCLUSIVO via firebase-admin
+    match /projeto_integracao_github/{projetoId} {
+      allow read, write: if false;
+    }
+
+    // Registro de idempotência X-GitHub-Delivery — acesso EXCLUSIVO via firebase-admin
+    match /github_webhook_entregas/{deliveryId} {
+      allow read, write: if false;
+    }
+
+    // Vínculos de threads Gmail a clientes/projetos (Doc ID determinístico: {uid}_{threadId})
+    match /emails_projetos_vinculos/{vinculoId} {
+      allow read, delete: if isDocOwner();
+      allow create: if isAuthenticated()
+        && uidUnchanged()
+        && isValidEmailProjetoVinculo(request.resource.data)
+        && vinculoId == request.auth.uid + '_' + request.resource.data.gmail_thread_id;
+      allow update: if isDocOwner()
+        && uidNotModified()
+        && areImmutableFieldsUnchanged(['id_usuario', 'gmail_thread_id', 'criado_em'])
+        && isValidEmailProjetoVinculo(request.resource.data);
+    }
+
+    // ==========================================================================
+    // 4. Negação Padrão Explícita (Fail-Closed Global)
+    // ==========================================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

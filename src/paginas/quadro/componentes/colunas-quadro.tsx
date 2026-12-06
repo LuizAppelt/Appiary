@@ -38,8 +38,6 @@ import { getColumnColorStyle } from './configuracao-cores-coluna';
 import type { SortBy } from './barra-ferramentas-quadro';
 import { sortCards } from './ordenar-cartoes';
 import { cn } from '@/lib/utilitarios';
-import { useAuth } from '@/lib/autenticacao/provedor-autenticacao';
-import { supabase } from '@/integracoes/supabase/cliente';
 import './colunas-quadro.css';
 
 export interface PropsColunasQuadro {
@@ -101,53 +99,39 @@ export function ColunasQuadro({
   const rotaBase = caminhoBase ?? basePath ?? '';
 
   const navegar = useNavigate();
-  const { useCards, useCommentCounts, useReorderCards, useStopTaskTimer, useMarkTaskCompleted } = useDataProvider();
+  const {
+    useCards,
+    useCommentCounts,
+    useReorderCards,
+    useStopTaskTimer,
+    useMarkTaskCompleted,
+    useCurrentUser,
+    useUpdateColumnColors,
+  } = useDataProvider();
   const { data: todosCartoes = [], isLoading: carregando } = useCards();
   const { data: contagensComentarios = {} } = useCommentCounts();
   const { mutate: reorderCards } = useReorderCards();
   const { mutate: stopTaskTimer } = useStopTaskTimer();
   const { mutate: markTaskCompleted } = useMarkTaskCompleted();
+  const { data: perfilAtual } = useCurrentUser();
+  const { mutate: atualizarCoresColunas } = useUpdateColumnColors();
 
-  const { user } = useAuth();
   const [cartaoAtivo, setCartaoAtivo] = useState<CardWithAssignee | null>(null);
   const [cartoesLocais, setCartoesLocais] = useState<CardWithAssignee[] | null>(null);
   const [idsColapsados, setIdsColapsados] = useState<Set<string>>(new Set());
   const [coresColunas, setCoresColunas] = useState<Record<string, string>>(() => carregarCoresColunasSalvas());
 
-  // Sincroniza cores salvas no banco de dados para o usuário autenticado
+  // Sincroniza cores salvas no perfil do usuário (via ProvedorDadosApp)
   useEffect(() => {
-    if (!user) return;
-
-    // 1. Tenta carregar do metadata de autenticação do usuário (Supabase Auth)
-    const metaCores = (user.user_metadata as Record<string, unknown> | undefined)?.cores_colunas;
-    if (metaCores && typeof metaCores === 'object') {
+    const coresPerfil = perfilAtual?.cores_colunas;
+    if (coresPerfil && typeof coresPerfil === 'object') {
       setCoresColunas((prev) => {
-        const mesclado = { ...prev, ...(metaCores as Record<string, string>) };
+        const mesclado = { ...prev, ...coresPerfil };
         salvarCoresColunas(mesclado);
         return mesclado;
       });
     }
-
-    // 2. Consulta tabela public.usuarios vinculada ao usuário (se a coluna existir)
-    supabase
-      .from('usuarios')
-      .select('cores_colunas')
-      .or(`id_usuario.eq.${user.id},email.eq.${user.email}`)
-      .maybeSingle()
-      .then(({ data, error }) => {
-        if (!error && data?.cores_colunas && typeof data.cores_colunas === 'object') {
-          const coresTabela = data.cores_colunas as Record<string, string>;
-          setCoresColunas((prev) => {
-            const mesclado = { ...prev, ...coresTabela };
-            salvarCoresColunas(mesclado);
-            return mesclado;
-          });
-        }
-      })
-      .catch(() => {
-        /* fallback silencioso caso a coluna ainda não exista em public.usuarios */
-      });
-  }, [user]);
+  }, [perfilAtual?.cores_colunas]);
 
   // Sincroniza cores entre abas e janelas através do cache local
   useEffect(() => {
@@ -168,29 +152,7 @@ export function ColunasQuadro({
     setCoresColunas((prev) => {
       const atualizado = { ...prev, [colunaId]: corId };
       salvarCoresColunas(atualizado);
-
-      // Persiste no banco de dados para o usuário conectado
-      if (user) {
-        // 1. Salva no Supabase Auth user_metadata (persistência direta na conta do usuário)
-        supabase.auth.updateUser({
-          data: { cores_colunas: atualizado },
-        }).catch((err) => {
-          console.warn('Aviso ao sincronizar cores no metadata do usuário:', err);
-        });
-
-        // 2. Salva na tabela public.usuarios se disponível
-        supabase
-          .from('usuarios')
-          .update({ cores_colunas: atualizado } as any)
-          .or(`id_usuario.eq.${user.id},email.eq.${user.email}`)
-          .then(({ error }) => {
-            if (error) {
-              console.warn('Aviso ao salvar cores_colunas na tabela usuarios:', error.message);
-            }
-          })
-          .catch(() => {});
-      }
-
+      atualizarCoresColunas(atualizado);
       return atualizado;
     });
   };

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { supabase } from "@/integracoes/supabase/cliente";
+import { getRedirectResult, onAuthStateChanged } from "firebase/auth";
+import { auth, firebaseConfigurado } from "@/integracoes/firebase/cliente";
+import { sincronizarPerfilUsuarioFirestore } from "@/lib/autenticacao/provedor-autenticacao";
 import { ROTA_PADRAO_AUTENTICADA, ROTA_DESCONECTADO } from "@/lib/rotas-autenticacao";
 import "./retorno-oauth.css";
 
@@ -13,35 +15,39 @@ export default function RetornoOAuth() {
     if (executou.current) return;
     executou.current = true;
 
-    (async () => {
-      const url = new URL(window.location.href);
-      const hash = new URLSearchParams(url.hash.replace(/^#/, ""));
-      const accessToken = hash.get("access_token");
-      const refreshToken = hash.get("refresh_token");
-      const code = url.searchParams.get("code");
+    if (!firebaseConfigurado || !auth) {
+      setFalhou(true);
+      return;
+    }
 
+    (async () => {
       try {
-        if (accessToken && refreshToken) {
-          await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
-          });
-        } else if (code) {
-          await supabase.auth.exchangeCodeForSession(url.href);
+        const resultado = await getRedirectResult(auth);
+        if (resultado?.user) {
+          await sincronizarPerfilUsuarioFirestore(resultado.user);
+          navigate(ROTA_PADRAO_AUTENTICADA, { replace: true });
+          return;
         }
       } catch {
-        // Ignora e deixa a checagem da sessão decidir
+        // Deixa o estado de autenticação decidir o redirecionamento
       }
 
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-
-      if (session) {
+      if (auth.currentUser) {
+        await sincronizarPerfilUsuarioFirestore(auth.currentUser);
         navigate(ROTA_PADRAO_AUTENTICADA, { replace: true });
-      } else {
-        setFalhou(true);
+        return;
       }
+
+      const cancelar = onAuthStateChanged(auth, (usuarioAtual) => {
+        cancelar();
+        if (usuarioAtual) {
+          void sincronizarPerfilUsuarioFirestore(usuarioAtual).finally(() => {
+            navigate(ROTA_PADRAO_AUTENTICADA, { replace: true });
+          });
+        } else {
+          setFalhou(true);
+        }
+      });
     })();
   }, [navigate]);
 

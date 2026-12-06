@@ -6,7 +6,17 @@ import {
 } from "react";
 import { Navigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integracoes/supabase/cliente";
+import {
+  collection,
+  doc,
+  getDoc,
+  onSnapshot,
+  query,
+  where,
+  type Unsubscribe,
+} from "firebase/firestore";
+import { db, firebaseConfigurado } from "@/integracoes/firebase/cliente";
+import { COLECOES_FIRESTORE, type UsuarioDoc } from "@/integracoes/firebase/tipos";
 import { useAuth } from "@/lib/autenticacao/provedor-autenticacao";
 import type { ProvedorDadosApp, Theme } from "./tipos";
 import { criarModuloCartoes } from "./hooks/use-cartoes";
@@ -29,7 +39,7 @@ export function useProvedorDados(): ProvedorDadosApp {
 export const useDataProvider = useProvedorDados;
 export const usarProvedorDados = useProvedorDados;
 
-// ── AppData — Guarda de rota autenticada via Supabase ─────────────────
+// ── AppData — Guarda de rota autenticada via Firebase Auth ────────────
 
 export function AppData({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -46,25 +56,28 @@ export function AppData({ children }: { children: ReactNode }) {
     return <Navigate to="/auth" replace />;
   }
 
-  return <SupabaseDataProvider>{children}</SupabaseDataProvider>;
+  return <FirebaseDataProvider>{children}</FirebaseDataProvider>;
 }
 
-// ── SupabaseDataProvider — Provedor de dados agregador ────────────────
+// ── FirebaseDataProvider — Provedor de dados agregador + onSnapshot ───
 
-export function SupabaseDataProvider({ children }: { children: ReactNode }) {
+export function FirebaseDataProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  // Carrega e aplica o tema salvo no perfil do usuário
+  // Carrega e aplica o tema salvo no perfil do usuário (`usuarios/{uid}`)
   useEffect(() => {
-    if (!user) return;
-    supabase
-      .from("usuarios")
-      .select("tema")
-      .eq("id_usuario", user.id)
-      .maybeSingle()
-      .then(({ data }) => {
-        const tema = (data?.tema ?? "system") as Theme;
+    if (!user || !firebaseConfigurado || !db) return;
+
+    let ativo = true;
+    getDoc(doc(db, COLECOES_FIRESTORE.USUARIOS, user.uid))
+      .then((snap) => {
+        if (!ativo) return;
+        const dados = snap.exists() ? (snap.data() as Partial<UsuarioDoc>) : null;
+        const tema = ((dados?.tema as Theme | undefined) ??
+          (localStorage.getItem("theme") as Theme | null) ??
+          "system") as Theme;
+
         const root = document.documentElement;
         root.classList.remove("dark");
         if (
@@ -74,72 +87,98 @@ export function SupabaseDataProvider({ children }: { children: ReactNode }) {
         ) {
           root.classList.add("dark");
         }
+      })
+      .catch((err) => {
+        console.warn("Aviso ao carregar tema do usuário no Firestore:", err);
       });
-  }, [user]);
-
-  // Inscrição em Tempo Real (Supabase Realtime)
-  useEffect(() => {
-    if (!user) return;
-
-    const canalRealtime = supabase
-      .channel("sgdi-mudancas-tempo-real")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "cartoes" },
-        () => {
-          queryClient.invalidateQueries({ queryKey: ["cards"] });
-          queryClient.invalidateQueries({ queryKey: ["card"] });
-          queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] });
-          queryClient.invalidateQueries({ queryKey: ["completion-by-week"] });
-          queryClient.invalidateQueries({ queryKey: ["priority-donut"] });
-          queryClient.invalidateQueries({ queryKey: ["velocity-by-day"] });
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "comentarios" },
-        () => {
-          queryClient.invalidateQueries({ queryKey: ["comments"] });
-          queryClient.invalidateQueries({ queryKey: ["comment-counts"] });
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "checklists" },
-        () => {
-          queryClient.invalidateQueries({ queryKey: ["cards"] });
-          queryClient.invalidateQueries({ queryKey: ["card"] });
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "itens_checklist" },
-        () => {
-          queryClient.invalidateQueries({ queryKey: ["cards"] });
-          queryClient.invalidateQueries({ queryKey: ["card"] });
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "usuarios" },
-        () => {
-          queryClient.invalidateQueries({ queryKey: ["profile"] });
-          queryClient.invalidateQueries({ queryKey: ["profiles"] });
-          queryClient.invalidateQueries({ queryKey: ["team_members"] });
-          queryClient.invalidateQueries({ queryKey: ["users"] });
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "logs_auditoria" },
-        () => {
-          queryClient.invalidateQueries({ queryKey: ["audit-logs"] });
-        }
-      )
-      .subscribe();
 
     return () => {
-      supabase.removeChannel(canalRealtime);
+      ativo = false;
+    };
+  }, [user]);
+
+  // Inscrições em Tempo Real via Cloud Firestore `onSnapshot` (filtradas por `id_usuario`)
+  useEffect(() => {
+    if (!user || !firebaseConfigurado || !db) return;
+
+    const uid = user.uid;
+    const unsubs: Unsubscribe[] = [];
+
+    const registrarListenerQuery = (
+      colecao: string,
+      aoMudar: () => void
+    ) => {
+      let primeiraEntrega = true;
+      const q = query(
+        collection(db, colecao),
+        where("id_usuario", "==", uid)
+      );
+      const unsub = onSnapshot(
+        q,
+        () => {
+          if (primeiraEntrega) {
+            primeiraEntrega = false;
+            return;
+          }
+          aoMudar();
+        },
+        (err) => {
+          console.warn(`Aviso no listener Firestore (${colecao}):`, err.message);
+        }
+      );
+      unsubs.push(unsub);
+    };
+
+    registrarListenerQuery(COLECOES_FIRESTORE.CARTOES, () => {
+      queryClient.invalidateQueries({ queryKey: ["cards"] });
+      queryClient.invalidateQueries({ queryKey: ["card"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] });
+      queryClient.invalidateQueries({ queryKey: ["completion-by-week"] });
+      queryClient.invalidateQueries({ queryKey: ["priority-donut"] });
+      queryClient.invalidateQueries({ queryKey: ["velocity-by-day"] });
+    });
+
+    registrarListenerQuery(COLECOES_FIRESTORE.COMENTARIOS, () => {
+      queryClient.invalidateQueries({ queryKey: ["comments"] });
+      queryClient.invalidateQueries({ queryKey: ["comment-counts"] });
+    });
+
+    registrarListenerQuery(COLECOES_FIRESTORE.CHECKLISTS, () => {
+      queryClient.invalidateQueries({ queryKey: ["cards"] });
+      queryClient.invalidateQueries({ queryKey: ["card"] });
+    });
+
+    registrarListenerQuery(COLECOES_FIRESTORE.ITENS_CHECKLIST, () => {
+      queryClient.invalidateQueries({ queryKey: ["cards"] });
+      queryClient.invalidateQueries({ queryKey: ["card"] });
+    });
+
+    registrarListenerQuery(COLECOES_FIRESTORE.LOGS_AUDITORIA, () => {
+      queryClient.invalidateQueries({ queryKey: ["audit-logs"] });
+    });
+
+    // Listener direto no documento do usuário (`usuarios/{uid}`)
+    let primeiroPerfil = true;
+    const unsubPerfil = onSnapshot(
+      doc(db, COLECOES_FIRESTORE.USUARIOS, uid),
+      () => {
+        if (primeiroPerfil) {
+          primeiroPerfil = false;
+          return;
+        }
+        queryClient.invalidateQueries({ queryKey: ["profile"] });
+        queryClient.invalidateQueries({ queryKey: ["profiles"] });
+        queryClient.invalidateQueries({ queryKey: ["team_members"] });
+        queryClient.invalidateQueries({ queryKey: ["users"] });
+      },
+      (err) => {
+        console.warn("Aviso no listener Firestore (usuarios):", err.message);
+      }
+    );
+    unsubs.push(unsubPerfil);
+
+    return () => {
+      unsubs.forEach((unsub) => unsub());
     };
   }, [user, queryClient]);
 

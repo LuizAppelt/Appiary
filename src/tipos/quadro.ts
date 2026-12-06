@@ -240,6 +240,7 @@ export interface PerfilUsuario {
   email: string;
   tema: Tema;
   url_avatar?: string | null;
+  cores_colunas?: Record<string, string> | null;
   criado_em?: string;
 
   // Aliases para retrocompatibilidade

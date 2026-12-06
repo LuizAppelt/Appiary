@@ -6,7 +6,8 @@ export const especificacaoOpenApi = {
     description: `API REST oficial para disponibilização, consulta e manipulação de demandas e dados do Sistema SGDI por outras aplicações.
     
 ### Características Principais:
-- **Segurança**: Autenticação via Chave de API (\`X-API-Key\` ou \`Authorization: Bearer <chave>\`).
+- **Segurança**: Autenticação via Chave de API (\`X-API-Key\` ou \`Authorization: Bearer <chave>\`) nas rotas legadas e Firebase ID Token (\`Authorization: Bearer <idToken>\`) nas rotas autenticadas por usuário.
+- **Persistência**: Cloud Firestore via \`firebase-admin\` (com fallback em memória para testes offline).
 - **Padrão REST**: Verbos HTTP semânticos (GET, POST, PUT, DELETE) e códigos de status padronizados (200, 201, 400, 401, 404, 500).
 - **Formato**: Todas as rotas respondem invariavelmente em JSON (\`application/json\`).
 - **Prefixo Unificado**: Todas as rotas iniciam obrigatoriamente com \`/api/\`.`,
@@ -28,6 +29,12 @@ export const especificacaoOpenApi = {
         in: 'header',
         name: 'X-API-Key',
         description: 'Chave de autenticação da API. Também pode ser enviada via `Authorization: Bearer <chave>`',
+      },
+      FirebaseBearerAuth: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        description: 'Firebase ID Token obtido via Firebase Auth (`user.getIdToken()`) e validado via `firebase-admin`.',
       },
     },
     schemas: {

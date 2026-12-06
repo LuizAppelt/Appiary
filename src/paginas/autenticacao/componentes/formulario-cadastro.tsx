@@ -1,15 +1,38 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  createUserWithEmailAndPassword,
+  updateProfile,
+} from 'firebase/auth';
 import { Button } from '@/componentes/ui/botao-ui';
 import { Input } from '@/componentes/ui/campo-texto';
 import { Label } from '@/componentes/ui/rotulo';
 import { IconLoader2 } from '@tabler/icons-react';
-import { supabase } from '@/integracoes/supabase/cliente';
+import { auth, firebaseConfigurado } from '@/integracoes/firebase/cliente';
+import { sincronizarPerfilUsuarioFirestore } from '@/lib/autenticacao/provedor-autenticacao';
 import { SucessoCadastro } from './sucesso-cadastro';
 import './formulario-cadastro.css';
 
 interface PropsFormularioCadastro {
   aoAlternarAba: () => void;
+}
+
+function traduzirErroCadastroFirebase(err: unknown): string {
+  const codigo = (err as { code?: string })?.code ?? '';
+  switch (codigo) {
+    case 'auth/email-already-in-use':
+      return 'Este e-mail já está cadastrado. Tente fazer login.';
+    case 'auth/invalid-email':
+      return 'Formato de e-mail inválido.';
+    case 'auth/weak-password':
+      return 'A senha deve ter pelo menos 6 caracteres.';
+    case 'auth/operation-not-allowed':
+      return 'Cadastro por e-mail/senha não está habilitado no projeto Firebase.';
+    case 'auth/network-request-failed':
+      return 'Falha de conexão com o servidor de autenticação.';
+    default:
+      return (err as { message?: string })?.message || 'Não foi possível criar a conta.';
+  }
 }
 
 export function FormularioCadastro({ aoAlternarAba }: PropsFormularioCadastro) {
@@ -24,50 +47,40 @@ export function FormularioCadastro({ aoAlternarAba }: PropsFormularioCadastro) {
   const enviarFormulario = async (e: FormEvent) => {
     e.preventDefault();
     setErro(null);
+
+    if (!firebaseConfigurado || !auth) {
+      setErro('Firebase não configurado. Verifique as variáveis VITE_FIREBASE_* no arquivo .env.');
+      return;
+    }
+
     setEnviando(true);
+    try {
+      const emailLimpo = email.trim();
+      const nomeLimpo = nomeCompleto.trim() || emailLimpo.split('@')[0];
 
-    const { data, error: erroAuth } = await supabase.auth.signUp({
-      email,
-      password: senha,
-      options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
-        data: { full_name: nomeCompleto },
-      },
-    });
+      const credencial = await createUserWithEmailAndPassword(auth, emailLimpo, senha);
 
-    if (erroAuth) {
-      setErro(erroAuth.message);
-      setEnviando(false);
-      return;
-    }
-
-    if (data?.user) {
-      const iniciais = (nomeCompleto || email).slice(0, 2).toUpperCase() || 'U';
-      try {
-        await supabase.from('usuarios').upsert(
-          {
-            id_usuario: data.user.id,
-            nome_completo: nomeCompleto.trim() || email.split('@')[0],
-            iniciais,
-            email: email.trim().toLowerCase(),
-            funcao: 'Membro',
-            status: 'active',
-            tema: 'dark',
-          },
-          { onConflict: 'email' }
-        );
-      } catch (err) {
-        console.warn('Aviso ao persistir usuário na tabela public.usuarios:', err);
+      if (nomeLimpo) {
+        try {
+          await updateProfile(credencial.user, { displayName: nomeLimpo });
+        } catch (errProfile) {
+          console.warn('Aviso ao atualizar displayName no Firebase Auth:', errProfile);
+        }
       }
-    }
 
-    if (data.session) {
-      navigate('/board', { replace: true });
-      return;
-    }
+      await sincronizarPerfilUsuarioFirestore(credencial.user, nomeLimpo);
 
-    setEmailSucesso(email);
-    setEnviando(false);
+      if (credencial.user) {
+        navigate('/board', { replace: true });
+        return;
+      }
+
+      setEmailSucesso(emailLimpo);
+      setEnviando(false);
+    } catch (err) {
+      setErro(traduzirErroCadastroFirebase(err));
+      setEnviando(false);
+    }
   };
 
   if (emailSucesso) {

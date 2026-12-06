@@ -1,8 +1,9 @@
-// ── Auxiliar: obter início da semana ISO (segunda-feira) ──────────────
-
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { writeBatch, type DocumentReference, type Firestore } from "firebase/firestore";
 import type { RastreadorTempoTarefa, RegistroPausaTempo } from "@/tipos/quadro";
-import { loadSupabaseMetadata, saveSupabaseMetadata } from "./storage-local";
+import { carregarMetadadosLocais, salvarMetadadosLocais } from "./storage-local";
+
+// ── Auxiliar: obter início da semana ISO (segunda-feira) ──────────────
 
 export function getWeekStart(dateStr: string): string {
   const d = new Date(dateStr);
@@ -10,6 +11,46 @@ export function getWeekStart(dateStr: string): string {
   const diff = d.getUTCDate() - day + (day === 0 ? -6 : 1);
   const monday = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), diff));
   return monday.toISOString().slice(0, 10);
+}
+
+// ── Auxiliar: dados do ator autenticado (Firebase User) ───────────────
+
+export function extrairUsuarioAuditoria(user: any): {
+  id: string | null;
+  email: string | null;
+  nome: string;
+} | undefined {
+  if (!user) return undefined;
+  const uid = user.uid ?? user.id ?? null;
+  const email = user.email ?? null;
+  const nome =
+    user.displayName ??
+    user.nome_completo ??
+    (email ? String(email).split("@")[0] : null) ??
+    "Usuário";
+  return {
+    id: uid ? String(uid) : null,
+    email,
+    nome,
+  };
+}
+
+// ── Auxiliar: exclusão em lote respeitando limite de 500 ops/batch ────
+
+export async function excluirDocumentosEmLote(
+  db: Firestore,
+  refs: DocumentReference[]
+): Promise<void> {
+  if (refs.length === 0) return;
+  const TAMANHO_LOTE = 450;
+  for (let i = 0; i < refs.length; i += TAMANHO_LOTE) {
+    const fatia = refs.slice(i, i + TAMANHO_LOTE);
+    const batch = writeBatch(db);
+    for (const ref of fatia) {
+      batch.delete(ref);
+    }
+    await batch.commit();
+  }
 }
 
 // ── Sincronização e Atualização do Cronômetro / Log de Auditoria ───────
@@ -29,7 +70,7 @@ export function updateTrackerQueryCache(
       time_tracker: updatedTracker,
     };
   });
-  queryClient.setQueryData(["cards"], (oldCards: any[]) => {
+  queryClient.setQueriesData({ queryKey: ["cards"] }, (oldCards: any) => {
     if (!Array.isArray(oldCards)) return oldCards;
     return oldCards.map((c) => {
       if (String(c.id) !== cIdStr) return c;
@@ -49,7 +90,7 @@ export function registrarConclusaoNoLog(
 ): RastreadorTempoTarefa | undefined {
   try {
     const cId = String(cardId);
-    const metaMap = loadSupabaseMetadata();
+    const metaMap = carregarMetadadosLocais();
     const currentMeta = metaMap[cId] ?? {};
     const tracker: RastreadorTempoTarefa = currentMeta.time_tracker ?? {
       em_execucao: false,
@@ -60,7 +101,6 @@ export function registrarConclusaoNoLog(
     const now = new Date();
     const nowIso = now.toISOString();
 
-    // Se o cronômetro estiver em execução, encerra e acumula o tempo
     const isRunning = tracker.em_execucao || tracker.is_running;
     const started = tracker.iniciado_em ?? tracker.started_at;
     const elapsed =
@@ -75,19 +115,17 @@ export function registrarConclusaoNoLog(
       elapsed;
 
     const userName =
-      (user?.user_metadata as any)?.full_name ??
-      (user?.user_metadata as any)?.name ??
+      user?.displayName ??
       user?.nome_completo ??
       user?.email?.split("@")[0] ??
       "Usuário";
 
     const userEmail = user?.email ?? null;
-    const userId = user?.id ? String(user.id) : null;
+    const userId = user?.uid ? String(user.uid) : user?.id ? String(user.id) : null;
 
     const existingPauses = tracker.pausas ?? tracker.pauses ?? [];
     const ultimoLog = existingPauses[existingPauses.length - 1];
 
-    // Evita duplicar log se já foi acionado há menos de 3 segundos
     if (
       ultimoLog &&
       (ultimoLog.tipo === "conclusao" || ultimoLog.type === "conclusao") &&
@@ -138,7 +176,7 @@ export function registrarConclusaoNoLog(
 
     currentMeta.time_tracker = updatedTracker;
     metaMap[cId] = currentMeta;
-    saveSupabaseMetadata(metaMap);
+    salvarMetadadosLocais(metaMap);
 
     if (queryClient) {
       updateTrackerQueryCache(queryClient, cId, updatedTracker);
@@ -158,7 +196,7 @@ export function desmarcarConclusao(
 ): RastreadorTempoTarefa | undefined {
   try {
     const cId = String(cardId);
-    const metaMap = loadSupabaseMetadata();
+    const metaMap = carregarMetadadosLocais();
     const currentMeta = metaMap[cId];
     if (!currentMeta?.time_tracker) return;
 
@@ -175,7 +213,7 @@ export function desmarcarConclusao(
 
     currentMeta.time_tracker = updatedTracker;
     metaMap[cId] = currentMeta;
-    saveSupabaseMetadata(metaMap);
+    salvarMetadadosLocais(metaMap);
 
     if (queryClient) {
       updateTrackerQueryCache(queryClient, cId, updatedTracker);

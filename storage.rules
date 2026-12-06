@@ -1,0 +1,52 @@
+rules_version = '2';
+
+// ==============================================================================
+// SGDI Freela (FMS) — Firebase Cloud Storage Security Rules
+// ==============================================================================
+// Arquitetura de buckets/prefixos privados isolados estritamente por request.auth.uid.
+// Nota Spark (R$ 0): Storage é opcional/progressivo; contratos geram PDF client-side
+// via @react-pdf/renderer e usam este Storage apenas quando ativado (Blaze ou Emulator).
+// ==============================================================================
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function estaAutenticado() {
+      return request.auth != null;
+    }
+
+    function eDono(userId) {
+      return estaAutenticado() && request.auth.uid == userId;
+    }
+
+    function ehPdfValido() {
+      return request.resource != null
+        && request.resource.size <= 15 * 1024 * 1024
+        && request.resource.contentType == 'application/pdf';
+    }
+
+    function ehEntregavelValido() {
+      return request.resource != null
+        && request.resource.size <= 25 * 1024 * 1024
+        && request.resource.contentType != null
+        && !request.resource.contentType.matches('text/html.*|application/javascript.*|text/javascript.*|application/x-msdownload.*');
+    }
+
+    // PDFs de contratos: contratos-pdf/{uid}/{contratoId}/{arquivo}.pdf
+    match /contratos-pdf/{userId}/{contratoId}/{fileName} {
+      allow read, delete: if eDono(userId);
+      allow create, update: if eDono(userId) && ehPdfValido();
+    }
+
+    // Entregáveis e anexos de projetos: entregaveis-projetos/{uid}/{projetoId}/{arquivo...}
+    match /entregaveis-projetos/{userId}/{projetoId}/{allFiles=**} {
+      allow read, delete: if eDono(userId);
+      allow create, update: if eDono(userId) && ehEntregavelValido();
+    }
+
+    // Negação padrão explícita (fail-closed) para qualquer outro caminho
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

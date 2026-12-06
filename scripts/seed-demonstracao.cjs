@@ -1,43 +1,43 @@
-const { createClient } = require('@supabase/supabase-js');
+/**
+ * Script de Seed de Demonstração: Cartões, Checklists, Itens e Comentários (Cloud Firestore / Firebase Admin)
+ *
+ * Requisitos de execução:
+ * - Configure `api_sgdi/.env` (FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY),
+ *   OU `GOOGLE_APPLICATION_CREDENTIALS`, OU `FIRESTORE_EMULATOR_HOST=127.0.0.1:8081`.
+ * - Opcional: `SEED_USER_ID=<uid>` para vincular todos os documentos a um usuário Firebase Auth específico.
+ */
 
-const SUPABASE_URL = 'https://ddwlkvpvyzwkmmhpvcqn.supabase.co';
-const SUPABASE_ANON_KEY =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRkd2xrdnB2eXp3a21taHB2Y3FuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgxNjAyNDUsImV4cCI6MjEwMzczNjI0NX0.-M2JlRJ8h63OoBX1VFj1dfm7z9UCm9c5paXk_Vu1C64';
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-// IDs dos usuários existentes no sistema:
-// ENIO NETO: auth 'db2cb34a-708b-4a37-b760-800b4ec3e642', id: 14
-// Augusto Wolfart Altmayer: auth '92477c16-dcc9-4591-9788-f4605030b947', id: 17
-// LUIZ APPELT WELLER: auth 'e5ed083e-0054-40fe-a931-c182939bbfad', id: 15
-// Ricardo Drews: auth 'ac1b523e-cde1-474f-a1ab-5f3756a6f7c0', id: 19
-
-const USER_ENIO = 'db2cb34a-708b-4a37-b760-800b4ec3e642';
-const USER_AUGUSTO = '92477c16-dcc9-4591-9788-f4605030b947';
-const USER_LUIZ = 'e5ed083e-0054-40fe-a931-c182939bbfad';
-const USER_RICARDO = 'ac1b523e-cde1-474f-a1ab-5f3756a6f7c0';
+const { inicializarFirestoreAdmin, limparColecao } = require('./_firebase-admin.cjs');
 
 async function seed() {
-  console.log('Iniciando limpeza dos cartões e dados anteriores...');
+  console.log('🚀 [Seed Demo] Conectando ao Cloud Firestore via Firebase Admin...');
+  const db = inicializarFirestoreAdmin();
 
-  // 1. Limpar comentários
-  await supabase.from('comentarios').delete().neq('id', 0);
+  const seedUserOverride = (process.env.SEED_USER_ID || '').trim();
+  const usuariosSnap = await db.collection('usuarios').get();
+  const usuarios = usuariosSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
 
-  // 2. Limpar itens de checklist
-  await supabase.from('itens_checklist').delete().neq('id', 0);
+  const uidPadrao =
+    seedUserOverride ||
+    usuarios[0]?.id_usuario ||
+    usuarios[0]?.id ||
+    'demo-uid-enio';
 
-  // 3. Limpar checklists
-  await supabase.from('checklists').delete().neq('id', 0);
+  const USER_ENIO = seedUserOverride || usuarios.find((u) => u.nome_completo?.toLowerCase().includes('enio'))?.id_usuario || uidPadrao;
+  const USER_AUGUSTO = seedUserOverride || usuarios.find((u) => u.nome_completo?.toLowerCase().includes('augusto'))?.id_usuario || uidPadrao;
+  const USER_LUIZ = seedUserOverride || usuarios.find((u) => u.nome_completo?.toLowerCase().includes('luiz'))?.id_usuario || uidPadrao;
+  const USER_RICARDO = seedUserOverride || usuarios.find((u) => u.nome_completo?.toLowerCase().includes('ricardo'))?.id_usuario || uidPadrao;
 
-  // 4. Limpar cartões
-  const { error: errDel } = await supabase.from('cartoes').delete().neq('id', 0);
-  if (errDel) {
-    console.error('Erro ao deletar cartões:', errDel);
-    return;
-  }
-  console.log('Dados anteriores limpos com sucesso.');
+  console.log('🧹 Iniciando limpeza dos cartões e dados anteriores...');
+  await limparColecao(db, 'comentarios');
+  await limparColecao(db, 'itens_checklist');
+  await limparColecao(db, 'checklists');
+  await limparColecao(db, 'cartoes');
+  console.log('✅ Dados anteriores limpos com sucesso.');
 
-  // 5. Inserir os novos cartões de TI (Software & Infra)
+  const agora = new Date().toISOString();
+
+  // 1. Inserir os novos cartões de TI (Software & Infra)
   const cartoesParaInserir = [
     {
       titulo: 'Migração do Cluster Kubernetes para Versão 1.30 (EKS/Infra)',
@@ -46,7 +46,7 @@ async function seed() {
       coluna: 'in-progress',
       prioridade: 'high',
       id_usuario: USER_ENIO,
-      ids_responsaveis: ['14', '17'],
+      ids_responsaveis: [USER_ENIO, USER_AUGUSTO],
       data_vencimento: '2026-10-02',
       posicao: 0,
     },
@@ -57,18 +57,18 @@ async function seed() {
       coluna: 'in-progress',
       prioridade: 'high',
       id_usuario: USER_AUGUSTO,
-      ids_responsaveis: ['14', '15'],
+      ids_responsaveis: [USER_ENIO, USER_LUIZ],
       data_vencimento: '2026-09-30',
       posicao: 1,
     },
     {
       titulo: 'Correção de Vulnerabilidade Crítica no Proxy NGINX e Renovação SSL (Infra)',
       descricao:
-        'Aplicação de patch contra CVE de buffer overflow nos balanceadores de carga e renovação antecipada do certificado Wildcard (*.empresa.com.br) via Let\'s Encrypt / Certbot com cipher suites TLS 1.3.',
+        "Aplicação de patch contra CVE de buffer overflow nos balanceadores de carga e renovação antecipada do certificado Wildcard (*.empresa.com.br) via Let's Encrypt / Certbot com cipher suites TLS 1.3.",
       coluna: 'done',
       prioridade: 'high',
       id_usuario: USER_RICARDO,
-      ids_responsaveis: ['14'],
+      ids_responsaveis: [USER_ENIO],
       data_vencimento: '2026-09-28',
       posicao: 0,
     },
@@ -79,7 +79,7 @@ async function seed() {
       coluna: 'done',
       prioridade: 'medium',
       id_usuario: USER_ENIO,
-      ids_responsaveis: ['14', '19'],
+      ids_responsaveis: [USER_ENIO, USER_RICARDO],
       data_vencimento: '2026-09-27',
       posicao: 1,
     },
@@ -90,18 +90,18 @@ async function seed() {
       coluna: 'todo',
       prioridade: 'high',
       id_usuario: USER_LUIZ,
-      ids_responsaveis: ['14', '17'],
+      ids_responsaveis: [USER_ENIO, USER_AUGUSTO],
       data_vencimento: '2026-10-05',
       posicao: 0,
     },
     {
-      titulo: 'Refatoração e Otimização de Consultas SQL no Módulo de Relatórios (Software)',
+      titulo: 'Refatoração e Otimização de Consultas no Módulo de Relatórios (Software)',
       descricao:
-        'Identificar queries com table scan em tabelas volumosas e criar índices compostos parciais no PostgreSQL para reduzir o tempo de resposta da API de 3.2s para menos de 200ms.',
+        'Identificar consultas lentas em coleções volumosas e criar índices compostos para reduzir o tempo de resposta da API de 3.2s para menos de 200ms.',
       coluna: 'todo',
       prioridade: 'medium',
       id_usuario: USER_ENIO,
-      ids_responsaveis: ['14', '15'],
+      ids_responsaveis: [USER_ENIO, USER_LUIZ],
       data_vencimento: '2026-10-07',
       posicao: 1,
     },
@@ -112,33 +112,36 @@ async function seed() {
       coluna: 'todo',
       prioridade: 'low',
       id_usuario: USER_RICARDO,
-      ids_responsaveis: ['19'],
+      ids_responsaveis: [USER_RICARDO],
       data_vencimento: '2026-10-10',
       posicao: 2,
     },
   ];
 
-  const { data: cartoesCriados, error: errIns } = await supabase
-    .from('cartoes')
-    .insert(cartoesParaInserir)
-    .select();
-
-  if (errIns || !cartoesCriados) {
-    console.error('Erro ao inserir novos cartões:', errIns);
-    return;
-  }
-
-  console.log(`Inseridos ${cartoesCriados.length} cartões com sucesso!`);
   const cardMap = {};
-  for (const c of cartoesCriados) {
-    cardMap[c.titulo] = c.id;
-    console.log(`Cartão #${c.id}: ${c.titulo}`);
+  const batchCartoes = db.batch();
+
+  for (const cartao of cartoesParaInserir) {
+    const docRef = db.collection('cartoes').doc();
+    batchCartoes.set(docRef, {
+      ...cartao,
+      origem: 'manual',
+      criado_em: agora,
+      atualizado_em: agora,
+    });
+    cardMap[cartao.titulo] = { id: docRef.id, id_usuario: cartao.id_usuario };
   }
 
-  // 6. Inserir Checklists e Itens para demonstrar a barra de progresso
+  await batchCartoes.commit();
+  console.log(`✅ Inseridos ${cartoesParaInserir.length} cartões com sucesso!`);
+  Object.entries(cardMap).forEach(([titulo, info]) => {
+    console.log(`   - Cartão #${info.id}: ${titulo}`);
+  });
+
+  // 2. Inserir Checklists e Itens para demonstrar a barra de progresso
   const checklistsData = [
     {
-      id_cartao: cardMap['Migração do Cluster Kubernetes para Versão 1.30 (EKS/Infra)'],
+      tituloCartao: 'Migração do Cluster Kubernetes para Versão 1.30 (EKS/Infra)',
       titulo: 'Plano de Mudança (GMUD) e Pré-Requisitos',
       itens: [
         { titulo: 'Backup dos etcd snapshots e export dos manifestos YAML', esta_concluido: true },
@@ -148,7 +151,7 @@ async function seed() {
       ],
     },
     {
-      id_cartao: cardMap['Implementação de Autenticação OAuth2 / MFA no Portal Corporativo (Software)'],
+      tituloCartao: 'Implementação de Autenticação OAuth2 / MFA no Portal Corporativo (Software)',
       titulo: 'Critérios de Aceite e Segurança',
       itens: [
         { titulo: 'Configurar Client ID e Secret no Identity Provider (IdP)', esta_concluido: true },
@@ -158,7 +161,7 @@ async function seed() {
       ],
     },
     {
-      id_cartao: cardMap['Correção de Vulnerabilidade Crítica no Proxy NGINX e Renovação SSL (Infra)'],
+      tituloCartao: 'Correção de Vulnerabilidade Crítica no Proxy NGINX e Renovação SSL (Infra)',
       titulo: 'Homologação e Rollout de Segurança',
       itens: [
         { titulo: 'Atualização dos pacotes nginx e openssl para a versão estável mais recente', esta_concluido: true },
@@ -168,7 +171,7 @@ async function seed() {
       ],
     },
     {
-      id_cartao: cardMap['Pipeline CI/CD no GitHub Actions com SonarQube e Deploy Automatizado (Software/DevOps)'],
+      tituloCartao: 'Pipeline CI/CD no GitHub Actions com SonarQube e Deploy Automatizado (Software/DevOps)',
       titulo: 'Estágios da Pipeline de CI/CD',
       itens: [
         { titulo: 'Linting e checagem de tipos estáticos TypeScript', esta_concluido: true },
@@ -178,7 +181,7 @@ async function seed() {
       ],
     },
     {
-      id_cartao: cardMap['Configuração de Política de Backup Imutável e Disaster Recovery (Infra)'],
+      tituloCartao: 'Configuração de Política de Backup Imutável e Disaster Recovery (Infra)',
       titulo: 'Plano de Execução DR & Resiliência',
       itens: [
         { titulo: 'Habilitar Object Retention e Object Lock (WORM) no bucket de backup', esta_concluido: false },
@@ -187,16 +190,16 @@ async function seed() {
       ],
     },
     {
-      id_cartao: cardMap['Refatoração e Otimização de Consultas SQL no Módulo de Relatórios (Software)'],
+      tituloCartao: 'Refatoração e Otimização de Consultas no Módulo de Relatórios (Software)',
       titulo: 'Tarefas de Performance e Índices',
       itens: [
-        { titulo: 'Extrair planos de execução com EXPLAIN (ANALYZE, BUFFERS)', esta_concluido: false },
-        { titulo: 'Criar índices btree nas colunas de busca frequente', esta_concluido: false },
+        { titulo: 'Mapear consultas com maior latência nos relatórios', esta_concluido: false },
+        { titulo: 'Criar índices compostos no Cloud Firestore', esta_concluido: false },
         { titulo: 'Implementar paginação baseada em cursor no endpoint', esta_concluido: false },
       ],
     },
     {
-      id_cartao: cardMap['Provisionamento de VPN WireGuard e Segmentação de Rede para Home Office (Infra)'],
+      tituloCartao: 'Provisionamento de VPN WireGuard e Segmentação de Rede para Home Office (Infra)',
       titulo: 'Etapas de Conectividade e Redes',
       itens: [
         { titulo: 'Instalação e tuning do WireGuard no gateway Linux', esta_concluido: false },
@@ -206,93 +209,105 @@ async function seed() {
     },
   ];
 
+  const batchChecklists = db.batch();
   for (const chk of checklistsData) {
-    if (!chk.id_cartao) continue;
-    const { data: chkCriado, error: errChk } = await supabase
-      .from('checklists')
-      .insert({
-        id_cartao: chk.id_cartao,
-        id_usuario: USER_ENIO,
-        titulo: chk.titulo,
-        posicao: 0,
-      })
-      .select()
-      .single();
+    const cardInfo = cardMap[chk.tituloCartao];
+    if (!cardInfo) continue;
 
-    if (errChk || !chkCriado) {
-      console.error('Erro ao criar checklist:', errChk);
-      continue;
-    }
+    const chkRef = db.collection('checklists').doc();
+    batchChecklists.set(chkRef, {
+      id_usuario: cardInfo.id_usuario,
+      id_cartao: cardInfo.id,
+      titulo: chk.titulo,
+      prioridade: 'medium',
+      posicao: 0,
+      criado_em: agora,
+    });
 
-    const itensParaInserir = chk.itens.map((it, idx) => ({
-      id_checklist: chkCriado.id,
-      id_usuario: USER_ENIO,
-      titulo: it.titulo,
-      esta_concluido: it.esta_concluido,
-      posicao: idx,
-    }));
-
-    await supabase.from('itens_checklist').insert(itensParaInserir);
+    chk.itens.forEach((it, idx) => {
+      const itemRef = db.collection('itens_checklist').doc();
+      batchChecklists.set(itemRef, {
+        id_usuario: cardInfo.id_usuario,
+        id_cartao: cardInfo.id,
+        id_checklist: chkRef.id,
+        titulo: it.titulo,
+        esta_concluido: it.esta_concluido,
+        posicao: idx,
+        criado_em: agora,
+      });
+    });
   }
-  console.log('Checklists e itens inseridos com sucesso!');
+  await batchChecklists.commit();
+  console.log('✅ Checklists e itens inseridos com sucesso!');
 
-  // 7. Inserir Comentários técnicos simulando ENIO NETO
+  // 3. Inserir Comentários técnicos
   const comentariosData = [
     {
-      id_cartao: cardMap['Migração do Cluster Kubernetes para Versão 1.30 (EKS/Infra)'],
-      id_usuario: USER_ENIO,
-      id_autor: 14,
+      tituloCartao: 'Migração do Cluster Kubernetes para Versão 1.30 (EKS/Infra)',
+      id_autor: USER_ENIO,
+      autor_nome: 'ENIO NETO',
       conteudo:
-        'Snapshot do etcd realizado com sucesso no bucket S3 de contingência. Iniciando drenagem dos nós de staging primeiro para validação prévia das pods.',
+        'Snapshot do etcd realizado com sucesso no bucket de contingência. Iniciando drenagem dos nós de staging primeiro para validação prévia das pods.',
     },
     {
-      id_cartao: cardMap['Migração do Cluster Kubernetes para Versão 1.30 (EKS/Infra)'],
-      id_usuario: USER_ENIO,
-      id_autor: 14,
+      tituloCartao: 'Migração do Cluster Kubernetes para Versão 1.30 (EKS/Infra)',
+      id_autor: USER_ENIO,
+      autor_nome: 'ENIO NETO',
       conteudo:
         '@Augusto Wolfart Altmayer Por favor, acompanhe o throughput e a taxa de 5xx no Grafana durante o rolling update.',
     },
     {
-      id_cartao: cardMap['Implementação de Autenticação OAuth2 / MFA no Portal Corporativo (Software)'],
-      id_usuario: USER_ENIO,
-      id_autor: 14,
+      tituloCartao: 'Implementação de Autenticação OAuth2 / MFA no Portal Corporativo (Software)',
+      id_autor: USER_ENIO,
+      autor_nome: 'ENIO NETO',
       conteudo:
-        'Testes com o TOTP no Google Authenticator validados em ambiente local com sucesso. A chave secreta está sendo criptografada com AES-256 no banco de dados.',
+        'Testes com o TOTP no Google Authenticator validados em ambiente local com sucesso. A chave secreta está sendo criptografada com AES-256-GCM.',
     },
     {
-      id_cartao: cardMap['Correção de Vulnerabilidade Crítica no Proxy NGINX e Renovação SSL (Infra)'],
-      id_usuario: USER_ENIO,
-      id_autor: 14,
+      tituloCartao: 'Correção de Vulnerabilidade Crítica no Proxy NGINX e Renovação SSL (Infra)',
+      id_autor: USER_ENIO,
+      autor_nome: 'ENIO NETO',
       conteudo:
         'Atualização concluída com zero downtime nos balanceadores. O teste no SSL Labs confirmou nota A+ com suporte exclusivo a TLS 1.2 e TLS 1.3.',
     },
     {
-      id_cartao: cardMap['Pipeline CI/CD no GitHub Actions com SonarQube e Deploy Automatizado (Software/DevOps)'],
-      id_usuario: USER_ENIO,
-      id_autor: 14,
+      tituloCartao: 'Pipeline CI/CD no GitHub Actions com SonarQube e Deploy Automatizado (Software/DevOps)',
+      id_autor: USER_ENIO,
+      autor_nome: 'ENIO NETO',
       conteudo:
         'Pipeline em produção no repositório. O tempo médio de build caiu de 8 minutos para 1 minuto e 40 segundos com a estratégia de cache das dependências.',
     },
     {
-      id_cartao: cardMap['Configuração de Política de Backup Imutável e Disaster Recovery (Infra)'],
-      id_usuario: USER_ENIO,
-      id_autor: 14,
+      tituloCartao: 'Configuração de Política de Backup Imutável e Disaster Recovery (Infra)',
+      id_autor: USER_ENIO,
+      autor_nome: 'ENIO NETO',
       conteudo:
         'Alinhei com o setor de compliance a regra de retenção de 90 dias com Bucket Lock (WORM). Nenhuma exclusão poderá ser realizada antes do vencimento do período.',
     },
   ];
 
+  const batchComentarios = db.batch();
   for (const com of comentariosData) {
-    if (!com.id_cartao) continue;
-    await supabase.from('comentarios').insert({
-      id_cartao: com.id_cartao,
-      id_usuario: com.id_usuario,
+    const cardInfo = cardMap[com.tituloCartao];
+    if (!cardInfo) continue;
+
+    const comRef = db.collection('comentarios').doc();
+    batchComentarios.set(comRef, {
+      id_usuario: cardInfo.id_usuario,
+      id_cartao: cardInfo.id,
       id_autor: com.id_autor,
+      autor_nome: com.autor_nome,
       conteudo: com.conteudo,
+      criado_em: agora,
     });
   }
-  console.log('Comentários inseridos com sucesso!');
-  console.log('\nSeed finalizado com êxito!');
+  await batchComentarios.commit();
+
+  console.log('✅ Comentários inseridos com sucesso!');
+  console.log('\n🎉 Seed de demonstração finalizado com êxito!');
 }
 
-seed().catch(console.error);
+seed().catch((err) => {
+  console.error('❌ Erro ao executar seed de demonstração:', err);
+  process.exitCode = 1;
+});

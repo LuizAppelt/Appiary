@@ -1,6 +1,15 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  GoogleAuthProvider,
+  OAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+} from "firebase/auth";
 import { cn } from "@/lib/utilitarios";
-import { supabase } from "@/integracoes/supabase/cliente";
+import { auth, firebaseConfigurado } from "@/integracoes/firebase/cliente";
+import { sincronizarPerfilUsuarioFirestore } from "@/lib/autenticacao/provedor-autenticacao";
+import { ROTA_PADRAO_AUTENTICADA } from "@/lib/rotas-autenticacao";
 import "./botoes-autenticacao-social.css";
 
 export type ProvedorSocial = "google" | "apple";
@@ -80,26 +89,55 @@ export function BotoesAutenticacaoSocial({
   providers = ["google"],
   className,
 }: PropsBotoesAutenticacaoSocial) {
+  const navigate = useNavigate();
   const [pendente, setPendente] = useState<ProvedorSocial | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
   const executarLogin = async (provedor: ProvedorSocial) => {
     setErro(null);
+
+    if (!firebaseConfigurado || !auth) {
+      setErro(
+        "Firebase não configurado. Verifique as variáveis VITE_FIREBASE_* no arquivo .env."
+      );
+      return;
+    }
+
     setPendente(provedor);
+    const provedorAuth =
+      provedor === "google"
+        ? (() => {
+            const googleProvider = new GoogleAuthProvider();
+            googleProvider.setCustomParameters({ prompt: "select_account" });
+            return googleProvider;
+          })()
+        : new OAuthProvider("apple.com");
+
     try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: provedor as "google" | "apple",
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
-        },
-      });
-      if (error) {
+      const credencial = await signInWithPopup(auth, provedorAuth);
+      await sincronizarPerfilUsuarioFirestore(credencial.user);
+      navigate(ROTA_PADRAO_AUTENTICADA, { replace: true });
+    } catch (err: unknown) {
+      const codigo = (err as { code?: string })?.code ?? "";
+      if (codigo === "auth/popup-blocked") {
+        try {
+          await signInWithRedirect(auth, provedorAuth);
+          return;
+        } catch {
+          setErro("O navegador bloqueou a janela de login. Permita pop-ups ou use e-mail.");
+        }
+      } else if (
+        codigo === "auth/popup-closed-by-user" ||
+        codigo === "auth/cancelled-popup-request"
+      ) {
+        setErro("Login cancelado antes de concluir.");
+      } else if (codigo === "auth/operation-not-allowed") {
         setErro(
-          "Essa opção de login não está disponível no momento. Tente usar o e-mail.",
+          "Essa opção de login não está habilitada no Firebase. Tente usar o e-mail."
         );
+      } else {
+        setErro("Algo deu errado ao entrar com provedor social. Tente usar o e-mail.");
       }
-    } catch {
-      setErro("Algo deu errado. Tente usar o e-mail.");
     } finally {
       setPendente(null);
     }
