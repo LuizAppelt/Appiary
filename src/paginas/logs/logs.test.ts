@@ -176,5 +176,25 @@ describe('Módulo de Logs de Auditoria - Sistema SGDI', () => {
         }
       }
     });
+
+    it('deve filtrar logs pelas novas entidades FMS (Cliente, Projeto, Contrato, Template, IA, GitHub, Email)', async () => {
+      const entidadesFms = ['Cliente', 'Projeto', 'Contrato', 'Template', 'IA', 'GitHub', 'Email'] as const;
+      const logsFms: LogAuditoria[] = entidadesFms.map((entidade, idx) => ({
+        id: `fms-${idx + 1}`,
+        usuario_nome: 'Freelancer FMS',
+        acao: 'CRIACAO',
+        entidade: entidade as LogAuditoria['entidade'],
+        entidade_titulo: `Registro ${entidade}`,
+        detalhes: `Operação em ${entidade}`,
+        criado_em: new Date().toISOString(),
+      }));
+      salvarLogsStorage(logsFms);
+
+      for (const entidade of entidadesFms) {
+        const filtrados = await buscarLogsAuditoria({ entidade });
+        expect(filtrados).toHaveLength(1);
+        expect(filtrados[0].entidade).toBe(entidade);
+      }
+    });
   });
 });

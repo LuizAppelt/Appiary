@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { IconDownload, IconFileSpreadsheet, IconFileTypePdf, IconAlertTriangle } from '@tabler/icons-react';
+import { IconDownload, IconFileSpreadsheet, IconFileTypePdf } from '@tabler/icons-react';
 import { Button } from '@/componentes/base/botao';
 import {
   Popover,
@@ -39,7 +39,7 @@ export function BotaoExportarDashboard(props: PropsBotaoExportarDashboard) {
           variant="outline"
           size="sm"
           className={`h-7 px-2.5 text-xs gap-1.5 border-0 bg-card hover:bg-muted text-foreground transition-colors cursor-pointer rounded-sm ${props.className || ''}`}
-          title="Exportar apenas demandas atrasadas nos formatos Excel e PDF"
+          title="Exportar tarefas atrasadas nos formatos Excel e PDF"
         >
           <IconDownload className="size-3.5 text-muted-foreground shrink-0" />
           <span>Exportar</span>

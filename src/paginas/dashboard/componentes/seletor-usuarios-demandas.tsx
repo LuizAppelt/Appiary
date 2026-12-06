@@ -161,7 +161,7 @@ export function SeletorUsuariosDemandas({
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="font-medium truncate">Sem Responsável</div>
-                    <div className="text-[10px] text-muted-foreground">Fora do SLA</div>
+                    <div className="text-[10px] text-muted-foreground">Sem atribuição</div>
                   </div>
                   <span className="text-[10px] font-mono font-bold text-amber-600 dark:text-amber-400 font-semibold px-1 py-0.2 bg-muted rounded-xs shrink-0">
                     {totalNaoAtribuidas}
@@ -175,7 +175,7 @@ export function SeletorUsuariosDemandas({
 
             <CommandSeparator />
 
-            <CommandGroup heading="Membros da Equipe">
+            <CommandGroup heading="Colaboradores">
               {todosItens.map((m) => {
                 const estaSelecionado = selecionados.includes(m.id);
                 return (
@@ -198,7 +198,7 @@ export function SeletorUsuariosDemandas({
                       <div className="flex items-center justify-between gap-1">
                         <span className="truncate font-medium">{m.nome}</span>
                         <span className="text-[10px] font-mono text-muted-foreground font-semibold px-1.5 py-0.2 bg-muted rounded-xs shrink-0">
-                          {m.totalAbertas} {m.totalAbertas === 1 ? 'demanda' : 'demandas'}
+                          {m.totalAbertas} {m.totalAbertas === 1 ? 'tarefa' : 'tarefas'}
                         </span>
                       </div>
                       {m.email && (

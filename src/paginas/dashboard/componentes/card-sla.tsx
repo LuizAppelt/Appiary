@@ -19,14 +19,14 @@ export function CardSla({ metricasSla, className }: PropsCardSla) {
   ];
 
   return (
-    <PainelDashboard titulo="SLA" className={className}>
+    <PainelDashboard titulo="Aderência ao Prazo" className={className}>
       <div className="flex flex-wrap items-center gap-4">
         <svg
           width="110"
           height="110"
           viewBox="0 0 120 120"
           role="img"
-          aria-label={`Aderência ao SLA de ${formatarNumero(taxa, 1)}%, meta ${META_SLA}%`}
+          aria-label={`Aderência ao prazo de ${formatarNumero(taxa, 1)}%, meta ${META_SLA}%`}
         >
           <circle cx="60" cy="60" r={RAIO} fill="none" stroke="var(--color-muted)" strokeWidth="10" />
           <circle

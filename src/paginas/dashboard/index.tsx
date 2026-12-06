@@ -8,6 +8,7 @@ import {
   aplicarFiltrosDashboard,
   calcularMetricasDemandas,
   calcularMetricasSla,
+  calcularResumoExecutivoFms,
   obterDemandasCriticas,
   calcularDemandasPorResponsavel,
   calcularTempoMedioResolucao,
@@ -17,6 +18,7 @@ import {
 } from './calculos-dashboard';
 import { MODULOS_PADRAO, type ModulosVisiveisDashboard } from './modulos-dashboard';
 import { SidebarDashboard } from './componentes/sidebar-dashboard';
+import { SecaoExecutivaFms } from './componentes/secao-executiva-fms';
 import { KpisDashboard } from './componentes/kpis-dashboard';
 import { SecaoSituacao } from './componentes/secao-situacao';
 import { CardSla } from './componentes/card-sla';
@@ -45,11 +47,23 @@ const CLASSE_PAINEL = 'sgdi-dash-painel';
 
 export default function PaginaDashboard() {
   const queryClient = useQueryClient();
-  const { useCards, useTeamMembers, useCurrentUser } = useDataProvider();
+  const {
+    useCards,
+    useTeamMembers,
+    useCurrentUser,
+    useProjetos,
+    useClientes,
+    useContratos,
+    useRegistrosTempo,
+  } = useDataProvider();
 
   const { data: cartoes = [], isLoading: carregandoCartoes } = useCards();
   const { data: membros = [], isLoading: carregandoMembros } = useTeamMembers();
   const { data: usuarioAtual } = useCurrentUser();
+  const { data: projetos = [], isLoading: carregandoProjetos } = useProjetos();
+  const { data: clientes = [], isLoading: carregandoClientes } = useClientes();
+  const { data: contratos = [], isLoading: carregandoContratos } = useContratos();
+  const { data: registrosTempo = [], isLoading: carregandoRegistrosTempo } = useRegistrosTempo();
 
   const [atualizando, setAtualizando] = useState(false);
 
@@ -185,19 +199,41 @@ export default function PaginaDashboard() {
     [cartoesFiltrados]
   );
 
+  const resumoExecutivoFms = useMemo(
+    () =>
+      calcularResumoExecutivoFms(
+        projetos,
+        clientes,
+        contratos,
+        cartoesFiltrados,
+        registrosTempo
+      ),
+    [projetos, clientes, contratos, cartoesFiltrados, registrosTempo]
+  );
+
   const lidarComAtualizar = async () => {
     setAtualizando(true);
     try {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['cards'] }),
         queryClient.invalidateQueries({ queryKey: ['team-members'] }),
+        queryClient.invalidateQueries({ queryKey: ['projetos'] }),
+        queryClient.invalidateQueries({ queryKey: ['clientes'] }),
+        queryClient.invalidateQueries({ queryKey: ['contratos'] }),
+        queryClient.invalidateQueries({ queryKey: ['registros-tempo'] }),
       ]);
     } finally {
       setTimeout(() => setAtualizando(false), 400);
     }
   };
 
-  const carregandoGeral = carregandoCartoes || carregandoMembros;
+  const carregandoGeral =
+    carregandoCartoes ||
+    carregandoMembros ||
+    carregandoProjetos ||
+    carregandoClientes ||
+    carregandoContratos ||
+    carregandoRegistrosTempo;
   const temTendencia =
     modulos.fluxoSemanal || modulos.backlog || modulos.slaSemanal || modulos.idadeAbertas;
   const nenhumModulo = !Object.values(modulos).some(Boolean);
@@ -222,14 +258,14 @@ export default function PaginaDashboard() {
           <div className="sgdi-dashboard-cabecalho">
             <h1 className="sgdi-dashboard-titulo flex items-center gap-2">
               <IconChartPie className="size-5" />
-              Dashboard
+              Dashboard FMS
             </h1>
 
             <div className="flex items-center gap-2">
               <div className="relative w-44 sm:w-56">
                 <IconSearch className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  placeholder="Buscar demandas..."
+                  placeholder="Buscar tarefas e entregáveis..."
                   value={filtros.busca || ''}
                   onChange={(e) => setFiltros({ ...filtros, busca: e.target.value })}
                   className="pl-8 h-7 text-xs bg-card rounded-sm border-0"
@@ -268,7 +304,10 @@ export default function PaginaDashboard() {
           </div>
 
           <div className="flex flex-col gap-3">
-            {/* ── Visão geral ── */}
+            {/* ── Visão Executiva FMS (Projetos & Clientes) ── */}
+            {modulos.executivoFms && <SecaoExecutivaFms resumo={resumoExecutivoFms} />}
+
+            {/* ── Tarefas & Entregáveis ── */}
             {modulos.indicadores && <KpisDashboard metricas={metricas} metricasSla={metricasSla} />}
 
             {(modulos.situacao || modulos.sla) && (

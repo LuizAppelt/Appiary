@@ -9,7 +9,19 @@ import {
   isToday,
   startOfMonth,
 } from 'date-fns';
-import type { CartaoComResponsavel, MembroEquipe, PerfilUsuario } from '@/lib/provedor-dados';
+import type {
+  CartaoComResponsavel,
+  Cliente,
+  Contrato,
+  MembroEquipe,
+  PerfilUsuario,
+  Projeto,
+  RegistroTempo,
+} from '@/lib/provedor-dados';
+import {
+  calcularRentabilidadeProjeto,
+  type ResultadoRentabilidade,
+} from '@/lib/rentabilidade';
 import { calcularStatusPrazo } from '@/paginas/quadro/componentes/seletor-data-vencimento';
 
 // ── Constantes Globais de Cores do Dashboard ──────────────────────────
@@ -938,4 +950,196 @@ export function calcularTempoMedioPorPrioridade(
       cor,
     };
   });
+}
+
+// ── Resumo Executivo FMS (Projetos, Clientes, Contratos & Rentabilidade) ──
+
+export interface SaudeProjetoResumoFms {
+  projeto: Projeto;
+  clienteNome: string;
+  rentabilidade: ResultadoRentabilidade;
+}
+
+export interface EntregaSemanaFms {
+  id: string;
+  titulo: string;
+  tipo: 'tarefa' | 'projeto';
+  dataEntrega: string;
+  diasRestantes: number;
+  rota: string;
+  projetoTitulo?: string | null;
+  clienteNome?: string | null;
+  foraEscopo?: boolean;
+}
+
+export interface ResumoExecutivoFms {
+  projetosAtivos: number;
+  totalProjetos: number;
+  clientesAtivos: number;
+  totalClientes: number;
+  contratosAssinados: number;
+  valorTotalContratado: number;
+  valorHoraEfetivoMedio: number;
+  tarefasCriticas: number;
+  tarefasForaEscopo: number;
+  horasForaEscopo: number;
+  projetosEmAlerta: number;
+  saudeProjetos: SaudeProjetoResumoFms[];
+  proximasEntregasSemana: EntregaSemanaFms[];
+}
+
+const STATUS_PROJETO_ATIVO = new Set<string>(['em_andamento', 'revisao']);
+
+export function calcularResumoExecutivoFms(
+  projetos: readonly Projeto[],
+  clientes: readonly Cliente[],
+  contratos: readonly Contrato[],
+  cartoes: readonly CartaoComResponsavel[],
+  registrosTempo: readonly RegistroTempo[],
+  agora: Date = new Date()
+): ResumoExecutivoFms {
+  const mapaClientes = new Map<string, Cliente>();
+  for (const cliente of clientes) {
+    mapaClientes.set(cliente.id, cliente);
+  }
+
+  const mapaProjetos = new Map<string, Projeto>();
+  for (const projeto of projetos) {
+    mapaProjetos.set(projeto.id, projeto);
+  }
+
+  const clientesAtivos = clientes.filter((c) => c.status === 'ativo').length;
+  const projetosAtivosLista = projetos.filter((p) => STATUS_PROJETO_ATIVO.has(p.status));
+
+  const contratosAssinadosLista = contratos.filter((c) => c.status === 'assinado');
+  const valorContratosAssinados = contratosAssinadosLista.reduce(
+    (acc, c) => acc + (Number.isFinite(c.valor) ? c.valor : 0),
+    0
+  );
+  const valorProjetosAtivos = projetosAtivosLista.reduce(
+    (acc, p) => acc + (Number.isFinite(p.valor_total) ? p.valor_total : 0),
+    0
+  );
+  const valorTotalContratado =
+    valorContratosAssinados > 0 ? valorContratosAssinados : valorProjetosAtivos;
+
+  // Rentabilidade por projeto ativo
+  const saudeProjetos: SaudeProjetoResumoFms[] = projetosAtivosLista.map((projeto) => {
+    const cartoesProjeto = cartoes.filter((c) => c.id_projeto === projeto.id);
+    const idsCartoesProjeto = new Set(cartoesProjeto.map((c) => String(c.id)));
+    const registrosProjeto = registrosTempo.filter(
+      (r) => r.id_projeto === projeto.id || idsCartoesProjeto.has(String(r.id_cartao))
+    );
+    const rentabilidade = calcularRentabilidadeProjeto(
+      projeto,
+      cartoesProjeto.map((c) => ({ id: String(c.id), fora_escopo: c.fora_escopo })),
+      registrosProjeto,
+      agora
+    );
+    const cliente = mapaClientes.get(projeto.id_cliente);
+
+    return {
+      projeto,
+      clienteNome: cliente?.empresa || cliente?.nome || 'Cliente não vinculado',
+      rentabilidade,
+    };
+  });
+
+  const valoresHoraValidos = saudeProjetos
+    .map((s) => s.rentabilidade.valor_hora_real)
+    .filter((v) => Number.isFinite(v) && v > 0);
+  const valorHoraEfetivoMedio =
+    valoresHoraValidos.length > 0
+      ? Number(
+          (
+            valoresHoraValidos.reduce((acc, v) => acc + v, 0) / valoresHoraValidos.length
+          ).toFixed(2)
+        )
+      : 0;
+
+  const projetosEmAlerta = saudeProjetos.filter(
+    (s) => s.rentabilidade.status_saude !== 'saudavel'
+  ).length;
+
+  const horasForaEscopo = Number(
+    saudeProjetos
+      .reduce((acc, s) => acc + s.rentabilidade.horas_fora_escopo, 0)
+      .toFixed(2)
+  );
+
+  // Tarefas críticas e fora do escopo (abertas e não canceladas)
+  const abertasValidas = cartoes.filter(
+    (c) => !isDemandaCancelada(c) && !isDemandaConcluida(c)
+  );
+  const tarefasForaEscopo = abertasValidas.filter((c) => Boolean(c.fora_escopo)).length;
+  const tarefasCriticas = obterDemandasCriticas(
+    abertasValidas as CartaoComResponsavel[],
+    [],
+    null,
+    3
+  ).length;
+
+  // Próximas entregas da semana (0 a 7 dias a partir de agora)
+  const inicioHoje = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
+  const entregas: EntregaSemanaFms[] = [];
+
+  for (const c of abertasValidas) {
+    const venc = obterDataVencimento(c);
+    if (!venc) continue;
+    const diasRestantes = differenceInCalendarDays(venc, inicioHoje);
+    if (diasRestantes >= 0 && diasRestantes <= 7) {
+      const projeto = c.id_projeto ? mapaProjetos.get(c.id_projeto) : undefined;
+      const cliente = projeto ? mapaClientes.get(projeto.id_cliente) : undefined;
+      entregas.push({
+        id: `tarefa-${c.id}`,
+        titulo: c.titulo,
+        tipo: 'tarefa',
+        dataEntrega: format(venc, 'dd/MM'),
+        diasRestantes,
+        rota: `/board/${c.id}`,
+        projetoTitulo: projeto?.titulo ?? null,
+        clienteNome: cliente?.empresa || cliente?.nome || null,
+        foraEscopo: Boolean(c.fora_escopo),
+      });
+    }
+  }
+
+  for (const p of projetosAtivosLista) {
+    if (!p.data_entrega) continue;
+    const [ano, mes, dia] = String(p.data_entrega).split('T')[0].split('-').map(Number);
+    if (!ano || !mes || !dia) continue;
+    const dataEntrega = new Date(ano, mes - 1, dia);
+    const diasRestantes = differenceInCalendarDays(dataEntrega, inicioHoje);
+    if (diasRestantes >= 0 && diasRestantes <= 7) {
+      const cliente = mapaClientes.get(p.id_cliente);
+      entregas.push({
+        id: `projeto-${p.id}`,
+        titulo: p.titulo,
+        tipo: 'projeto',
+        dataEntrega: format(dataEntrega, 'dd/MM'),
+        diasRestantes,
+        rota: `/projetos/${p.id}`,
+        projetoTitulo: null,
+        clienteNome: cliente?.empresa || cliente?.nome || null,
+      });
+    }
+  }
+
+  entregas.sort((a, b) => a.diasRestantes - b.diasRestantes);
+
+  return {
+    projetosAtivos: projetosAtivosLista.length,
+    totalProjetos: projetos.length,
+    clientesAtivos,
+    totalClientes: clientes.length,
+    contratosAssinados: contratosAssinadosLista.length,
+    valorTotalContratado,
+    valorHoraEfetivoMedio,
+    tarefasCriticas,
+    tarefasForaEscopo,
+    horasForaEscopo,
+    projetosEmAlerta,
+    saudeProjetos,
+    proximasEntregasSemana: entregas,
+  };
 }

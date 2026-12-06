@@ -11,9 +11,17 @@ import {
   formatarSegundosEmHoras,
   calcularTendenciaSemanal,
   calcularIdadeAbertas,
+  calcularResumoExecutivoFms,
   CORES_DASHBOARD,
 } from './calculos-dashboard';
-import type { CartaoComResponsavel, MembroEquipe } from '@/lib/provedor-dados';
+import type {
+  CartaoComResponsavel,
+  Cliente,
+  Contrato,
+  MembroEquipe,
+  Projeto,
+  RegistroTempo,
+} from '@/lib/provedor-dados';
 import { addDays, format, subDays } from 'date-fns';
 
 describe('Cálculos do Dashboard SGDI', () => {
@@ -342,6 +350,188 @@ describe('Cálculos do Dashboard SGDI', () => {
       expect(formatarSegundosEmHoras(0)).toBe('0 min');
       expect(formatarSegundosEmHoras(3600)).toBe('1h 0m');
       expect(formatarSegundosEmHoras(90000)).toBe('1d 1h 0m');
+    });
+  });
+
+  describe('calcularResumoExecutivoFms', () => {
+    it('deve consolidar KPIs FMS (projetos ativos, valor contratado, valor/hora efetivo, fora do escopo e entregas da semana)', () => {
+      const ref = new Date(2026, 9, 20, 12, 0, 0);
+      const em2Dias = format(addDays(ref, 2), 'yyyy-MM-dd');
+      const em5Dias = format(addDays(ref, 5), 'yyyy-MM-dd');
+      const em20Dias = format(addDays(ref, 20), 'yyyy-MM-dd');
+
+      const clientesMock: Cliente[] = [
+        {
+          id: 'cli-1',
+          id_usuario: 'u-1',
+          nome: 'Ana Paula',
+          empresa: 'Studio Alpha',
+          email: 'ana@alpha.com',
+          email_lower: 'ana@alpha.com',
+          status: 'ativo',
+          notas: '',
+          criado_em: ref.toISOString(),
+          atualizado_em: ref.toISOString(),
+        },
+        {
+          id: 'cli-2',
+          id_usuario: 'u-1',
+          nome: 'Bruno Costa',
+          empresa: 'Beta Labs',
+          email: 'bruno@beta.com',
+          email_lower: 'bruno@beta.com',
+          status: 'lead',
+          notas: '',
+          criado_em: ref.toISOString(),
+          atualizado_em: ref.toISOString(),
+        },
+      ];
+
+      const projetosMock: Projeto[] = [
+        {
+          id: 'proj-1',
+          id_usuario: 'u-1',
+          id_cliente: 'cli-1',
+          titulo: 'Portal Web Alpha',
+          descricao: 'Site institucional',
+          status: 'em_andamento',
+          tipo_cobranca: 'fixo',
+          valor_total: 4000,
+          valor_hora_meta: 150,
+          horas_estimadas: 25,
+          colunas_config: [],
+          github_branch_padrao: 'main',
+          github_sync_ativo: false,
+          github_resumo_cache: {},
+          token_portal: 'tok-1',
+          portal_ativo: false,
+          data_entrega: em5Dias,
+          criado_em: ref.toISOString(),
+          atualizado_em: ref.toISOString(),
+        },
+        {
+          id: 'proj-2',
+          id_usuario: 'u-1',
+          id_cliente: 'cli-2',
+          titulo: 'Landing Page Concluída',
+          descricao: 'Projeto já finalizado',
+          status: 'concluido',
+          tipo_cobranca: 'fixo',
+          valor_total: 2000,
+          valor_hora_meta: 120,
+          horas_estimadas: 15,
+          colunas_config: [],
+          github_branch_padrao: 'main',
+          github_sync_ativo: false,
+          github_resumo_cache: {},
+          token_portal: 'tok-2',
+          portal_ativo: false,
+          data_entrega: em20Dias,
+          criado_em: ref.toISOString(),
+          atualizado_em: ref.toISOString(),
+        },
+      ];
+
+      const contratosMock: Contrato[] = [
+        {
+          id: 'ctr-1',
+          id_usuario: 'u-1',
+          id_cliente: 'cli-1',
+          id_projeto: 'proj-1',
+          titulo: 'Contrato Portal Alpha',
+          conteudo_markdown: '# Contrato',
+          valor: 4500,
+          status: 'assinado',
+          gerado_por_ia: false,
+          metadados_ia: {},
+          token_assinatura: 'sig-1',
+          criado_em: ref.toISOString(),
+          atualizado_em: ref.toISOString(),
+        },
+      ];
+
+      const cartoesFms: CartaoComResponsavel[] = [
+        {
+          id: 'card-fms-1',
+          id_projeto: 'proj-1',
+          titulo: 'Implementar Home',
+          descricao: '',
+          coluna: 'in-progress',
+          prioridade: 'high',
+          data_vencimento: em2Dias,
+          posicao: 0,
+          criado_em: ref.toISOString(),
+          id_responsavel: 'm-1',
+          fora_escopo: false,
+        },
+        {
+          id: 'card-fms-2',
+          id_projeto: 'proj-1',
+          titulo: 'Ajuste extra não previsto',
+          descricao: '',
+          coluna: 'todo',
+          prioridade: 'medium',
+          data_vencimento: em20Dias,
+          posicao: 1,
+          criado_em: ref.toISOString(),
+          id_responsavel: 'm-1',
+          fora_escopo: true,
+        },
+      ];
+
+      const registrosMock: RegistroTempo[] = [
+        {
+          id: 'reg-1',
+          id_usuario: 'u-1',
+          id_cartao: 'card-fms-1',
+          id_projeto: 'proj-1',
+          iniciado_em: ref.toISOString(),
+          finalizado_em: ref.toISOString(),
+          duracao_segundos: 3600 * 16, // 16h
+          motivo_pausa: null,
+          tipo: 'sessao',
+          faturavel: true,
+          criado_em: ref.toISOString(),
+        },
+        {
+          id: 'reg-2',
+          id_usuario: 'u-1',
+          id_cartao: 'card-fms-2',
+          id_projeto: 'proj-1',
+          iniciado_em: ref.toISOString(),
+          finalizado_em: ref.toISOString(),
+          duracao_segundos: 3600 * 4, // 4h fora do escopo
+          motivo_pausa: null,
+          tipo: 'sessao',
+          faturavel: true,
+          criado_em: ref.toISOString(),
+        },
+      ];
+
+      const resumo = calcularResumoExecutivoFms(
+        projetosMock,
+        clientesMock,
+        contratosMock,
+        cartoesFms,
+        registrosMock,
+        ref
+      );
+
+      expect(resumo.projetosAtivos).toBe(1);
+      expect(resumo.totalProjetos).toBe(2);
+      expect(resumo.clientesAtivos).toBe(1);
+      expect(resumo.contratosAssinados).toBe(1);
+      expect(resumo.valorTotalContratado).toBe(4500);
+      // 4000 / 20h = 200 R$/h
+      expect(resumo.valorHoraEfetivoMedio).toBe(200);
+      expect(resumo.tarefasForaEscopo).toBe(1);
+      expect(resumo.horasForaEscopo).toBe(4);
+      // Como há horas fora do escopo, o projeto entra em alerta crítico
+      expect(resumo.projetosEmAlerta).toBe(1);
+      // 1 tarefa vencendo em 2 dias + 1 projeto com entrega em 5 dias
+      expect(resumo.proximasEntregasSemana).toHaveLength(2);
+      expect(resumo.proximasEntregasSemana[0].tipo).toBe('tarefa');
+      expect(resumo.proximasEntregasSemana[1].tipo).toBe('projeto');
     });
   });
 });

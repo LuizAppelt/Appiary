@@ -257,7 +257,7 @@ export function SidebarDashboard({
                   <SelectContent className="rounded-md border-0 bg-popover">
                     <SelectItem value="todos">Todos</SelectItem>
                     <SelectItem value="sem-responsavel" className="text-amber-600 font-medium">
-                      Sem responsável (Fora do SLA)
+                      Sem responsável (Sem atribuição)
                     </SelectItem>
                     {membros.map((m) => (
                       <SelectItem key={m.id} value={String(m.id)}>
