@@ -114,8 +114,31 @@ export const especificacaoOpenApi = {
         properties: {
           sucesso: { type: 'boolean', example: false },
           erro: { type: 'string', example: 'Não autorizado' },
+          codigo_erro: { type: 'string', example: 'NAO_AUTORIZADO' },
           mensagem: { type: 'string', example: 'Chave de autenticação ausente ou inválida.' },
           codigo_status: { type: 'integer', example: 401 },
+        },
+      },
+      RespostaErroIa: {
+        type: 'object',
+        properties: {
+          sucesso: { type: 'boolean', example: false },
+          erro: { type: 'string', example: 'Payload inválido' },
+          codigo_erro: {
+            type: 'string',
+            enum: [
+              'PAYLOAD_INVALIDO',
+              'NAO_AUTORIZADO',
+              'IA_RESPOSTA_BLOQUEADA',
+              'IA_SCHEMA_INVALIDO',
+              'LIMITE_REQUISICOES_EXCEDIDO',
+              'GEMINI_QUOTA_EXCEDIDA',
+              'GEMINI_INDISPONIVEL',
+              'GEMINI_TIMEOUT',
+            ],
+          },
+          mensagem: { type: 'string' },
+          codigo_status: { type: 'integer', example: 400 },
         },
       },
       RespostaErro404: {
@@ -518,6 +541,212 @@ export const especificacaoOpenApi = {
           },
           '401': { description: 'Não autorizado' },
           '404': { description: 'Usuário não encontrado' },
+        },
+      },
+    },
+    '/api/ia/planejar-projeto': {
+      post: {
+        tags: ['Inteligência Artificial'],
+        summary: 'Gerar planejamento automático de projeto com IA (Gemini)',
+        description:
+          'Recebe o contexto do projeto e gera fases, tarefas Kanban, estimativas de horas e checklists em JSON estruturado com pós-processamento determinístico de datas e horas.',
+        security: [{ FirebaseBearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['projeto'],
+                properties: {
+                  projeto: {
+                    type: 'object',
+                    required: ['titulo', 'descricao'],
+                    properties: {
+                      id: { type: 'string', example: 'proj-01' },
+                      titulo: { type: 'string', example: 'Portal B2B de Pedidos' },
+                      descricao: { type: 'string', maxLength: 8000 },
+                      tipo_cobranca: { type: 'string', enum: ['fixo', 'hora', 'recorrente'] },
+                      valor_total: { type: 'number', nullable: true, example: 8500 },
+                      valor_hora_meta: { type: 'number', nullable: true, example: 150 },
+                      data_inicio: { type: 'string', format: 'date', nullable: true, example: '2026-05-01' },
+                      data_entrega: { type: 'string', format: 'date', nullable: true, example: '2026-05-30' },
+                      horas_disponiveis_dia: { type: 'number', example: 6 },
+                    },
+                  },
+                  cliente: {
+                    type: 'object',
+                    properties: {
+                      nome: { type: 'string', example: 'Marina Souza' },
+                      empresa: { type: 'string', nullable: true, example: 'Acme Ltda' },
+                    },
+                  },
+                  contrato_resumo: { type: 'string' },
+                  instrucao_extra: { type: 'string' },
+                  colunas_disponiveis: {
+                    type: 'array',
+                    items: { type: 'string' },
+                    example: ['todo', 'in-progress', 'done'],
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Planejamento gerado e validado com sucesso' },
+          '400': { description: 'Payload inválido (PAYLOAD_INVALIDO)' },
+          '401': { description: 'Não autorizado (NAO_AUTORIZADO)' },
+          '422': { description: 'Resposta bloqueada ou fora do schema (IA_RESPOSTA_BLOQUEADA / IA_SCHEMA_INVALIDO)' },
+          '429': { description: 'Rate limit ou quota excedida (LIMITE_REQUISICOES_EXCEDIDO / GEMINI_QUOTA_EXCEDIDA)' },
+          '502': { description: 'Gemini indisponível (GEMINI_INDISPONIVEL)' },
+          '504': { description: 'Timeout na chamada Gemini (GEMINI_TIMEOUT)' },
+        },
+      },
+    },
+    '/api/ia/contrato/entrevista': {
+      post: {
+        tags: ['Inteligência Artificial'],
+        summary: 'Conduzir entrevista guiada de 9 blocos para contrato freelance',
+        description:
+          'Avança pelos 9 blocos essenciais do ordenamento brasileiro em linguagem simples, retornando opções rápidas (protetivo/equilibrado/flexível) e explicação leiga.',
+        security: [{ FirebaseBearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  historico: { type: 'array', maxItems: 20, items: { type: 'object' } },
+                  respostas_parciais: { type: 'object', additionalProperties: { type: 'string' } },
+                  bloco_atual: { type: 'string' },
+                  resposta_atual: { type: 'string' },
+                  contexto_projeto: { type: 'object' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Próxima pergunta da entrevista retornada com sucesso' },
+          '400': { description: 'Payload inválido (PAYLOAD_INVALIDO)' },
+          '401': { description: 'Não autorizado (NAO_AUTORIZADO)' },
+          '422': { description: 'Erro semântico da IA' },
+          '429': { description: 'Rate limit ou quota excedida' },
+          '502': { description: 'Gemini indisponível' },
+          '504': { description: 'Timeout na chamada Gemini' },
+        },
+      },
+    },
+    '/api/ia/contrato/explicar-clausula': {
+      post: {
+        tags: ['Inteligência Artificial'],
+        summary: 'Explicar cláusula contratual em linguagem simples',
+        description:
+          'Traduz uma cláusula contratual para linguagem acessível a freelancers leigos em direito e classifica o nível de proteção.',
+        security: [{ FirebaseBearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['titulo_clausula', 'texto_clausula'],
+                properties: {
+                  titulo_clausula: { type: 'string', example: 'Propriedade Intelectual' },
+                  texto_clausula: { type: 'string', maxLength: 30000 },
+                  duvida_usuario: { type: 'string' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Explicação gerada com sucesso' },
+          '400': { description: 'Payload inválido (PAYLOAD_INVALIDO)' },
+          '401': { description: 'Não autorizado (NAO_AUTORIZADO)' },
+          '429': { description: 'Rate limit ou quota excedida' },
+          '504': { description: 'Timeout na chamada Gemini' },
+        },
+      },
+    },
+    '/api/ia/contrato/gerar': {
+      post: {
+        tags: ['Inteligência Artificial'],
+        summary: 'Gerar minuta contratual completa (JSON ou SSE)',
+        description:
+          'Gera minuta contratual estruturada em PT-BR preservando variáveis `{{...}}` e aviso legal determinístico. Aceita `?stream=true` para streaming SSE (`status`, `delta`, `concluido`, `erro`).',
+        security: [{ FirebaseBearerAuth: [] }],
+        parameters: [
+          {
+            name: 'stream',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', enum: ['true', 'false'] },
+            description: 'Quando `true`, responde em Server-Sent Events (`text/event-stream; charset=utf-8`).',
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['respostas_entrevista'],
+                properties: {
+                  respostas_entrevista: { type: 'object', additionalProperties: { type: 'string' } },
+                  tom: { type: 'string', enum: ['protetivo', 'equilibrado', 'flexivel'], default: 'equilibrado' },
+                  incluir_variaveis_template: { type: 'boolean', default: true },
+                  contexto_projeto: { type: 'object' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Contrato gerado com sucesso (JSON ou text/event-stream quando stream=true)',
+          },
+          '400': { description: 'Payload inválido (PAYLOAD_INVALIDO)' },
+          '401': { description: 'Não autorizado (NAO_AUTORIZADO)' },
+          '422': { description: 'Erro semântico da IA' },
+          '429': { description: 'Rate limit ou quota excedida' },
+          '504': { description: 'Timeout na chamada Gemini' },
+        },
+      },
+    },
+    '/api/ia/contrato/refinar': {
+      post: {
+        tags: ['Inteligência Artificial'],
+        summary: 'Refinar cláusulas do contrato com Guardião do Freelancer',
+        description:
+          'Ajusta cláusula(s) por linguagem natural preservando as demais cláusulas intactas e emitindo `alerta_risco` quando o pedido expuser o freelancer a riscos.',
+        security: [{ FirebaseBearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['clausulas_atuais', 'instrucao'],
+                properties: {
+                  clausulas_atuais: { type: 'array', items: { type: 'object' } },
+                  clausula_alvo_id: { type: 'string', nullable: true },
+                  instrucao: { type: 'string', example: 'Permitir revisões ilimitadas sem custo adicional' },
+                  contrato_markdown: { type: 'string', maxLength: 30000 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Refinamento concluído com resumo de alterações e eventual alerta_risco' },
+          '400': { description: 'Payload inválido (PAYLOAD_INVALIDO)' },
+          '401': { description: 'Não autorizado (NAO_AUTORIZADO)' },
+          '422': { description: 'Erro semântico da IA' },
+          '429': { description: 'Rate limit ou quota excedida' },
+          '504': { description: 'Timeout na chamada Gemini' },
         },
       },
     },

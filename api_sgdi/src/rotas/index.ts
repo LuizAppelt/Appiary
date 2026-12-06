@@ -3,6 +3,7 @@ import { docsRotas } from './docs.rotas.js';
 import { statusRotas } from './status.rotas.js';
 import { demandasRotas } from './demandas.rotas.js';
 import { usuariosRotas } from './usuarios.rotas.js';
+import { iaRotas } from './ia.rotas.js';
 
 export const rotasApi = Router();
 
@@ -23,6 +24,9 @@ rotasApi.get('/', (req, res) => {
 rotasApi.use(docsRotas);
 rotasApi.use(statusRotas);
 
-// 2. Rotas protegidas (Demandas e Usuários)
+// 2. Rotas protegidas (Demandas e Usuários — API Key legada)
 rotasApi.use(demandasRotas);
 rotasApi.use(usuariosRotas);
+
+// 3. Rotas protegidas por Firebase JWT (Inteligência Artificial — Gemini API)
+rotasApi.use('/ia', iaRotas);

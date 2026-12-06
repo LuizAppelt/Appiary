@@ -17,6 +17,13 @@ export interface ConfiguracaoAmbiente {
   frontendUrl: string;
   apiBaseUrl: string;
   corsOrigensPermitidas: string[];
+  geminiApiKey: string;
+  geminiModelRapido: string;
+  geminiModelContrato: string;
+  iaTimeoutMs: number;
+  iaRateLimitJanelaMs: number;
+  iaRateLimitMaxIteracao: number;
+  iaRateLimitMaxGeracao: number;
 }
 
 function normalizarPrivateKey(valor?: string): string {
@@ -35,6 +42,14 @@ function parseOrigensCors(valor: string | undefined, frontendUrl: string): strin
   return Array.from(new Set([frontendUrl, 'http://localhost:8080', 'http://localhost:5173']));
 }
 
+function parseNumeroPositivo(valor: string | undefined, padrao: number): number {
+  const parsed = Number(valor);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return padrao;
+  }
+  return Math.floor(parsed);
+}
+
 const porta = Number(process.env.PORT) || 3001;
 const chaveApi = process.env.API_KEY || 'sgdi_secret_token_integracao_externa_2026';
 const ambiente = process.env.NODE_ENV || 'development';
@@ -48,6 +63,13 @@ const firebaseAuthEmulatorHost = process.env.FIREBASE_AUTH_EMULATOR_HOST?.trim()
 const frontendUrl = process.env.FRONTEND_URL?.trim() || 'http://localhost:8080';
 const apiBaseUrl = process.env.API_BASE_URL?.trim() || `http://localhost:${porta}`;
 const corsOrigensPermitidas = parseOrigensCors(process.env.CORS_ORIGENS_PERMITIDAS, frontendUrl);
+const geminiApiKey = process.env.GEMINI_API_KEY?.trim() || '';
+const geminiModelRapido = process.env.GEMINI_MODEL_RAPIDO?.trim() || 'gemini-3.5-flash-lite';
+const geminiModelContrato = process.env.GEMINI_MODEL_CONTRATO?.trim() || 'gemini-3.8-flash';
+const iaTimeoutMs = parseNumeroPositivo(process.env.IA_TIMEOUT_MS, 45000);
+const iaRateLimitJanelaMs = parseNumeroPositivo(process.env.IA_RATE_LIMIT_JANELA_MS, 900000);
+const iaRateLimitMaxIteracao = parseNumeroPositivo(process.env.IA_RATE_LIMIT_MAX_ITERACAO, 25);
+const iaRateLimitMaxGeracao = parseNumeroPositivo(process.env.IA_RATE_LIMIT_MAX_GERACAO, 8);
 
 if (!process.env.API_KEY) {
   console.warn(
@@ -69,4 +91,11 @@ export const config: ConfiguracaoAmbiente = {
   frontendUrl,
   apiBaseUrl,
   corsOrigensPermitidas,
+  geminiApiKey,
+  geminiModelRapido,
+  geminiModelContrato,
+  iaTimeoutMs,
+  iaRateLimitJanelaMs,
+  iaRateLimitMaxIteracao,
+  iaRateLimitMaxGeracao,
 };
