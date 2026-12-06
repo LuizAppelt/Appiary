@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/componentes/ui/abas';
 import { Separator } from '@/componentes/ui/separador';
 import { BotoesAutenticacaoSocial } from '@/componentes/base/botoes-autenticacao-social';
-import { IconLayoutKanban } from '@tabler/icons-react';
+import { BrandLogo } from '@/componentes/base/brand-logo';
 import { FormularioLogin } from './formulario-login';
 import { FormularioCadastro } from './formulario-cadastro';
 import './cartao-autenticacao.css';
@@ -15,12 +15,10 @@ export function CartaoAutenticacao() {
     <div className="sgdi-cartao-auth-container">
       <Card className="sgdi-cartao-auth">
         <CardHeader className="sgdi-cartao-auth-header">
-          <div className="sgdi-cartao-auth-icone-box">
-            <IconLayoutKanban className="size-6 stroke-[2.2]" />
+          <div className="flex justify-center mb-1">
+            <BrandLogo stacked iconSize={52} wordmarkHeight={30} />
           </div>
-          <CardTitle className="sgdi-cartao-auth-titulo">
-            SGDI - Gestão de TI
-          </CardTitle>
+          <CardTitle className="sr-only">Appiary</CardTitle>
           <CardDescription className="sgdi-cartao-auth-descricao">
             Plataforma de Gestão de Demandas e Produtividade
           </CardDescription>
@@ -41,11 +39,11 @@ export function CartaoAutenticacao() {
               </TabsTrigger>
             </TabsList>
 
-            {/* Login com Google SSO */}
+            {/* Login com Google e GitHub SSO */}
             <div className="sgdi-cartao-auth-sso-container">
               <BotoesAutenticacaoSocial
                 mode={abaAtual === 'sign-up' ? 'signup' : 'signin'}
-                providers={['google']}
+                providers={['google', 'github']}
               />
             </div>
 
