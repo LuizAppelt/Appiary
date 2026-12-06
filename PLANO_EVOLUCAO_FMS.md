@@ -63,12 +63,12 @@ Qualquer sessão futura (humana ou IA) **DEVE** respeitar estas 10 regras:
   - [x] Baseline verde: `npm run build`, `npm run lint`, `npm test`, `npm run api:test`
 
 - **Etapa 2 — Inteligência com IA (Gemini API)**
-  - [ ] Infraestrutura IA na `api_sgdi/`: `@google/genai`, `zod`, `express-rate-limit`, `gemini.servico.ts`, `rate-limit-ia.ts`, CORS allowlist
-  - [ ] Persistência atômica `aplicarPlanejamentoIa` via Firestore `writeBatch` / `runTransaction` (`cartoes` com `origem = 'ia'`, `checklists`, `itens_checklist`, `projetos.horas_estimadas`, `logs_auditoria`)
-  - [ ] Endpoints `/api/ia/planejar-projeto` + pós-processador determinístico de datas/horas + UI `ModalPlanejamentoIA` com preview editável
-  - [ ] Endpoints `/api/ia/contrato/entrevista`, `/explicar-clausula`, `/gerar` (JSON + SSE `?stream=true`), `/refinar`
-  - [ ] UI Split-Screen `AssistenteContratoIA` (9 blocos, Modo "Entenda essa cláusula", refinamento com `alerta_risco` e undo, Salvar como Template, Banner de Aviso Legal)
-  - [ ] Swagger `/api/docs` atualizado + testes Vitest com mocks (`$0` em CI)
+  - [x] Infraestrutura IA na `api_sgdi/`: `@google/genai`, `zod`, `express-rate-limit`, `gemini.servico.ts`, `rate-limit-ia.ts`, CORS allowlist
+  - [x] Persistência atômica `aplicarPlanejamentoIa` via Firestore `writeBatch` / `runTransaction` (`cartoes` com `origem = 'ia'`, `checklists`, `itens_checklist`, `projetos.horas_estimadas`, `logs_auditoria`)
+  - [x] Endpoints `/api/ia/planejar-projeto` + pós-processador determinístico de datas/horas + UI `ModalPlanejamentoIA` com preview editável
+  - [x] Endpoints `/api/ia/contrato/entrevista`, `/explicar-clausula`, `/gerar` (JSON + SSE `?stream=true`), `/refinar`
+  - [x] UI Split-Screen `AssistenteContratoIA` (9 blocos, Modo "Entenda essa cláusula", refinamento com `alerta_risco` e undo, Salvar como Template, Banner de Aviso Legal)
+  - [x] Swagger `/api/docs` atualizado + testes Vitest com mocks (`$0` em CI)
 
 - **Etapa 3 — Sincronização com GitHub**
   - [ ] Fundação compartilhada: `obterFirestore()` (`firebase-admin`), `criptografia.servico.ts` (AES-256-GCM), `req.rawBody` no `app.ts`
