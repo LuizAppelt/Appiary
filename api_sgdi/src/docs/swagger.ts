@@ -750,5 +750,200 @@ export const especificacaoOpenApi = {
         },
       },
     },
+    '/api/integracoes/status': {
+      get: {
+        tags: ['Integrações GitHub'],
+        summary: 'Status consolidado das integrações (GitHub e Gmail)',
+        description: 'Retorna apenas metadados seguros de conexão do usuário autenticado, sem expor tokens.',
+        security: [{ FirebaseBearerAuth: [] }],
+        responses: {
+          '200': { description: 'Status consolidado das integrações' },
+          '401': { description: 'Não autorizado (NAO_AUTORIZADO)' },
+        },
+      },
+    },
+    '/api/integracoes/github/conectar': {
+      post: {
+        tags: ['Integrações GitHub'],
+        summary: 'Conectar conta GitHub via Fine-grained PAT',
+        security: [{ FirebaseBearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['token'],
+                properties: {
+                  token: { type: 'string' },
+                  tipo: { type: 'string', enum: ['pat', 'oauth'], default: 'pat' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Conta GitHub validada e credencial cifrada com AES-256-GCM' },
+          '401': { description: 'Token inválido ou não autorizado' },
+        },
+      },
+    },
+    '/api/integracoes/github/desconectar': {
+      delete: {
+        tags: ['Integrações GitHub'],
+        summary: 'Desconectar conta GitHub e desativar syncs',
+        security: [{ FirebaseBearerAuth: [] }],
+        responses: {
+          '200': { description: 'Conta GitHub desconectada' },
+          '401': { description: 'Não autorizado' },
+        },
+      },
+    },
+    '/api/integracoes/github/repositorios': {
+      get: {
+        tags: ['Integrações GitHub'],
+        summary: 'Listar repositórios acessíveis no GitHub',
+        security: [{ FirebaseBearerAuth: [] }],
+        parameters: [
+          { name: 'busca', in: 'query', schema: { type: 'string' } },
+          { name: 'pagina', in: 'query', schema: { type: 'integer', default: 1 } },
+          { name: 'limite', in: 'query', schema: { type: 'integer', default: 30 } },
+        ],
+        responses: {
+          '200': { description: 'Lista de repositórios' },
+          '401': { description: 'Não autorizado ou GitHub não conectado' },
+        },
+      },
+    },
+    '/api/integracoes/github/projetos/{projetoId}/vincular': {
+      put: {
+        tags: ['Integrações GitHub'],
+        summary: 'Vincular repositório GitHub a um projeto',
+        security: [{ FirebaseBearerAuth: [] }],
+        parameters: [{ name: 'projetoId', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['owner', 'repo'],
+                properties: {
+                  owner: { type: 'string' },
+                  repo: { type: 'string' },
+                  branch_padrao: { type: 'string' },
+                  criar_webhook: { type: 'boolean' },
+                  sincronizar_status_reverso: { type: 'boolean' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Repositório vinculado com sucesso' },
+          '404': { description: 'Repositório não encontrado' },
+        },
+      },
+      delete: {
+        tags: ['Integrações GitHub'],
+        summary: 'Desvincular repositório GitHub do projeto',
+        security: [{ FirebaseBearerAuth: [] }],
+        parameters: [{ name: 'projetoId', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'Repositório desvinculado mantendo cartões locais' },
+        },
+      },
+    },
+    '/api/integracoes/github/projetos/{projetoId}/progresso': {
+      get: {
+        tags: ['Integrações GitHub'],
+        summary: 'Obter progresso técnico consolidado do projeto no GitHub',
+        security: [{ FirebaseBearerAuth: [] }],
+        parameters: [{ name: 'projetoId', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'Percentual concluído, contagens, milestones, commits e PRs' },
+          '404': { description: 'Projeto sem repositório vinculado' },
+        },
+      },
+    },
+    '/api/integracoes/github/projetos/{projetoId}/sincronizar': {
+      post: {
+        tags: ['Integrações GitHub'],
+        summary: 'Sincronizar Issues, PRs e Commits do GitHub para o SGDI',
+        security: [{ FirebaseBearerAuth: [] }],
+        parameters: [{ name: 'projetoId', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  estrategia_conflito: { type: 'string', enum: ['remoto', 'local'] },
+                  forcar: { type: 'boolean' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Resultado da sincronização (criadas, atualizadas, movidas, conflitos, rate_limit)' },
+          '429': { description: 'Rate limit GitHub próximo do esgotamento (< 50) com reset_em' },
+        },
+      },
+    },
+    '/api/integracoes/github/projetos/{projetoId}/cartoes/{cartaoId}/publicar-issue': {
+      post: {
+        tags: ['Integrações GitHub'],
+        summary: 'Publicar cartão SGDI (com checklists em Markdown) como Issue no GitHub',
+        security: [{ FirebaseBearerAuth: [] }],
+        parameters: [
+          { name: 'projetoId', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'cartaoId', in: 'path', required: true, schema: { type: 'string' } },
+        ],
+        responses: {
+          '201': { description: 'Issue criada no GitHub' },
+          '404': { description: 'Projeto não vinculado ou cartão não encontrado' },
+          '429': { description: 'Rate limit GitHub atingido' },
+        },
+      },
+    },
+    '/api/integracoes/github/projetos/{projetoId}/publicar-lote': {
+      post: {
+        tags: ['Integrações GitHub'],
+        summary: 'Publicar lote de cartões SGDI no GitHub com intervalo entre chamadas',
+        security: [{ FirebaseBearerAuth: [] }],
+        parameters: [{ name: 'projetoId', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['cartao_ids'],
+                properties: {
+                  cartao_ids: { type: 'array', items: { oneOf: [{ type: 'string' }, { type: 'number' }] } },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Resumo de issues publicadas e falhas' },
+          '429': { description: 'Rate limit GitHub atingido' },
+        },
+      },
+    },
+    '/api/integracoes/github/webhook/{projetoId}': {
+      post: {
+        tags: ['Integrações GitHub'],
+        summary: 'Receber eventos Webhook do GitHub (HMAC-SHA256)',
+        description: 'Valida assinatura X-Hub-Signature-256 com timingSafeEqual e garante idempotência via X-GitHub-Delivery.',
+        parameters: [{ name: 'projetoId', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'Evento processado (ou duplicado ignorado com sucesso)' },
+          '401': { description: 'Assinatura HMAC-SHA256 inválida ou ausente' },
+        },
+      },
+    },
   },
 };

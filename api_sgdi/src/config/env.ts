@@ -24,6 +24,9 @@ export interface ConfiguracaoAmbiente {
   iaRateLimitJanelaMs: number;
   iaRateLimitMaxIteracao: number;
   iaRateLimitMaxGeracao: number;
+  integracoesMasterKey: string;
+  githubClientId: string;
+  githubClientSecret: string;
 }
 
 function normalizarPrivateKey(valor?: string): string {
@@ -70,6 +73,9 @@ const iaTimeoutMs = parseNumeroPositivo(process.env.IA_TIMEOUT_MS, 45000);
 const iaRateLimitJanelaMs = parseNumeroPositivo(process.env.IA_RATE_LIMIT_JANELA_MS, 900000);
 const iaRateLimitMaxIteracao = parseNumeroPositivo(process.env.IA_RATE_LIMIT_MAX_ITERACAO, 25);
 const iaRateLimitMaxGeracao = parseNumeroPositivo(process.env.IA_RATE_LIMIT_MAX_GERACAO, 8);
+const integracoesMasterKey = process.env.INTEGRACOES_MASTER_KEY?.trim() || '';
+const githubClientId = process.env.GITHUB_CLIENT_ID?.trim() || '';
+const githubClientSecret = process.env.GITHUB_CLIENT_SECRET?.trim() || '';
 
 if (!process.env.API_KEY) {
   console.warn(
@@ -98,4 +104,7 @@ export const config: ConfiguracaoAmbiente = {
   iaRateLimitJanelaMs,
   iaRateLimitMaxIteracao,
   iaRateLimitMaxGeracao,
+  integracoesMasterKey,
+  githubClientId,
+  githubClientSecret,
 };
