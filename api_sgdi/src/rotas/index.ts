@@ -5,6 +5,7 @@ import { demandasRotas } from './demandas.rotas.js';
 import { usuariosRotas } from './usuarios.rotas.js';
 import { iaRotas } from './ia.rotas.js';
 import { githubRotas } from './github.rotas.js';
+import { gmailRotas } from './gmail.rotas.js';
 
 export const rotasApi = Router();
 
@@ -34,3 +35,6 @@ rotasApi.use('/ia', iaRotas);
 
 // 4. Rotas de Integrações Externas (GitHub — JWT + Webhook HMAC-SHA256)
 rotasApi.use('/integracoes', githubRotas);
+
+// 5. Rotas de Integração Gmail (OAuth 2.0 + Central de E-mails)
+rotasApi.use('/integracoes/gmail', gmailRotas);

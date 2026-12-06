@@ -27,6 +27,9 @@ export interface ConfiguracaoAmbiente {
   integracoesMasterKey: string;
   githubClientId: string;
   githubClientSecret: string;
+  googleClientId: string;
+  googleClientSecret: string;
+  googleRedirectUri: string;
 }
 
 function normalizarPrivateKey(valor?: string): string {
@@ -76,6 +79,11 @@ const iaRateLimitMaxGeracao = parseNumeroPositivo(process.env.IA_RATE_LIMIT_MAX_
 const integracoesMasterKey = process.env.INTEGRACOES_MASTER_KEY?.trim() || '';
 const githubClientId = process.env.GITHUB_CLIENT_ID?.trim() || '';
 const githubClientSecret = process.env.GITHUB_CLIENT_SECRET?.trim() || '';
+const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim() || '';
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim() || '';
+const googleRedirectUri =
+  process.env.GOOGLE_REDIRECT_URI?.trim() ||
+  'http://localhost:3001/api/integracoes/gmail/callback';
 
 if (!process.env.API_KEY) {
   console.warn(
@@ -107,4 +115,7 @@ export const config: ConfiguracaoAmbiente = {
   integracoesMasterKey,
   githubClientId,
   githubClientSecret,
+  googleClientId,
+  googleClientSecret,
+  googleRedirectUri,
 };

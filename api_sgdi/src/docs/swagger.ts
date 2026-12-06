@@ -945,5 +945,137 @@ export const especificacaoOpenApi = {
         },
       },
     },
+    '/api/integracoes/gmail/auth-url': {
+      get: {
+        tags: ['Integrações Gmail'],
+        summary: 'Gerar URL de autorização Google OAuth 2.0 com state HMAC',
+        security: [{ FirebaseBearerAuth: [] }],
+        responses: {
+          '200': { description: 'URL de autorização OAuth gerada com sucesso' },
+          '401': { description: 'JWT Firebase inválido ou ausente' },
+        },
+      },
+    },
+    '/api/integracoes/gmail/callback': {
+      get: {
+        tags: ['Integrações Gmail'],
+        summary: 'Callback Google OAuth 2.0 (validação state HMAC + troca de tokens + redirect 302)',
+        parameters: [
+          { name: 'code', in: 'query', required: true, schema: { type: 'string' } },
+          { name: 'state', in: 'query', required: true, schema: { type: 'string' } },
+        ],
+        responses: {
+          '302': { description: 'Redireciona para /settings?aba=integracoes&gmail=conectado' },
+          '400': { description: 'State inválido/expirado ou código OAuth inválido' },
+        },
+      },
+    },
+    '/api/integracoes/gmail/desconectar': {
+      delete: {
+        tags: ['Integrações Gmail'],
+        summary: 'Revogar token Google (best-effort) e remover credencial Gmail',
+        security: [{ FirebaseBearerAuth: [] }],
+        responses: {
+          '200': { description: 'Gmail desconectado com sucesso' },
+        },
+      },
+    },
+    '/api/integracoes/gmail/threads': {
+      get: {
+        tags: ['Integrações Gmail'],
+        summary: 'Listar threads do Gmail filtradas por cliente, busca ou não lidas',
+        security: [{ FirebaseBearerAuth: [] }],
+        parameters: [
+          { name: 'cliente_id', in: 'query', schema: { type: 'string' } },
+          { name: 'projeto_id', in: 'query', schema: { type: 'string' } },
+          { name: 'email_cliente', in: 'query', schema: { type: 'string' } },
+          { name: 'q', in: 'query', schema: { type: 'string' } },
+          { name: 'apenas_nao_lidas', in: 'query', schema: { type: 'boolean' } },
+          { name: 'limite', in: 'query', schema: { type: 'integer', default: 20 } },
+          { name: 'page_token', in: 'query', schema: { type: 'string' } },
+        ],
+        responses: {
+          '200': { description: 'Lista paginada de resumos de threads' },
+          '401': { description: 'Gmail não conectado ou GMAIL_REAUTH_NECESSARIA' },
+        },
+      },
+    },
+    '/api/integracoes/gmail/threads/{threadId}': {
+      get: {
+        tags: ['Integrações Gmail'],
+        summary: 'Obter thread completa com árvore MIME decodificada e HTML sanitizado',
+        security: [{ FirebaseBearerAuth: [] }],
+        parameters: [{ name: 'threadId', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'Mensagens da thread com headers e metadados de anexos' },
+          '401': { description: 'Gmail não conectado ou GMAIL_REAUTH_NECESSARIA' },
+        },
+      },
+    },
+    '/api/integracoes/gmail/mensagens/{messageId}/anexos/{attachmentId}': {
+      get: {
+        tags: ['Integrações Gmail'],
+        summary: 'Download binário autenticado de anexo de e-mail',
+        security: [{ FirebaseBearerAuth: [] }],
+        parameters: [
+          { name: 'messageId', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'attachmentId', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'filename', in: 'query', schema: { type: 'string' } },
+          { name: 'mime_type', in: 'query', schema: { type: 'string' } },
+        ],
+        responses: {
+          '200': { description: 'Stream binário com Content-Disposition: attachment e X-Content-Type-Options: nosniff' },
+        },
+      },
+    },
+    '/api/integracoes/gmail/enviar': {
+      post: {
+        tags: ['Integrações Gmail'],
+        summary: 'Enviar novo e-mail (JSON ou multipart/form-data com anexos até 15MB e PDF automático de contrato)',
+        security: [{ FirebaseBearerAuth: [] }],
+        responses: {
+          '201': { description: 'E-mail enviado, vínculo gravado em emails_projetos_vinculos e auditado' },
+          '400': { description: 'Payload inválido' },
+          '401': { description: 'GMAIL_REAUTH_NECESSARIA' },
+        },
+      },
+    },
+    '/api/integracoes/gmail/threads/{threadId}/responder': {
+      post: {
+        tags: ['Integrações Gmail'],
+        summary: 'Responder na mesma thread preservando In-Reply-To, References e Subject: Re:',
+        security: [{ FirebaseBearerAuth: [] }],
+        parameters: [{ name: 'threadId', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '201': { description: 'Resposta enviada na mesma thread' },
+          '401': { description: 'GMAIL_REAUTH_NECESSARIA' },
+        },
+      },
+    },
+    '/api/integracoes/gmail/threads/{threadId}/leitura': {
+      patch: {
+        tags: ['Integrações Gmail'],
+        summary: 'Marcar thread como lida ou não lida (label UNREAD)',
+        security: [{ FirebaseBearerAuth: [] }],
+        parameters: [{ name: 'threadId', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['lida'],
+                properties: {
+                  lida: { type: 'boolean' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Status de leitura atualizado' },
+        },
+      },
+    },
   },
 };

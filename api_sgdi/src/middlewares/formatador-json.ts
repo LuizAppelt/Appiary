@@ -15,6 +15,11 @@ export function formatadorJson(req: Request, res: Response, next: NextFunction):
     return next();
   }
 
+  // Isenta callback OAuth 2.0 do Gmail (redirect 302) e downloads binários de anexos
+  if (req.path === '/integracoes/gmail/callback' || req.path.includes('/anexos/')) {
+    return next();
+  }
+
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   next();
 }
