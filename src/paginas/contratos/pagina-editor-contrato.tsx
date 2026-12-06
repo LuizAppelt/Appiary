@@ -33,11 +33,17 @@ import { useProvedorDados } from "@/lib/provedor-dados";
 import {
   PRESETS_TEMPLATES_FMS,
   VARIAVEIS_CANONICAS_TEMPLATE,
+  extrairVariaveisTemplate,
   formatarDataBR,
   interpolarTemplate,
   type ContextoInterpolacaoTemplate,
   type GrupoVariavelTemplate,
 } from "@/lib/interpolador-template";
+import type { ContextoProjetoContratoIa } from "@/lib/ia/tipos-ia";
+import {
+  AssistenteContratoIA,
+  type DadosContratoGeradoIA,
+} from "@/componentes/ia/contrato/AssistenteContratoIA";
 import { formatarMoedaBRL } from "@/lib/rentabilidade";
 import { cn } from "@/lib/utilitarios";
 import { Button } from "@/componentes/ui/botao-ui";
@@ -306,6 +312,7 @@ export default function PaginaEditorContrato() {
   const ehEdicao = Boolean(contratoId);
   const queryClienteId = searchParams.get("clienteId") ?? "";
   const queryProjetoId = searchParams.get("projetoId") ?? "";
+  const queryAbrirIa = searchParams.get("ia") === "true";
 
   const { data: contratoExistente, isLoading: carregandoContrato } =
     dp.useContrato(contratoId ?? "");
@@ -316,6 +323,7 @@ export default function PaginaEditorContrato() {
 
   const criarContrato = dp.useCriarContrato();
   const atualizarContrato = dp.useAtualizarContrato();
+  const criarTemplate = dp.useCriarTemplate();
   const uploadContratoPdf = dp.useUploadContratoPdf();
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -331,6 +339,9 @@ export default function PaginaEditorContrato() {
   const [conteudoMarkdown, setConteudoMarkdown] = useState(
     ehEdicao ? "" : PRESET_CONTRATO_PADRAO?.conteudo_texto ?? ""
   );
+  const [geradoPorIa, setGeradoPorIa] = useState(false);
+  const [metadadosIa, setMetadadosIa] = useState<Record<string, unknown>>({});
+  const [modoAssistenteIa, setModoAssistenteIa] = useState(queryAbrirIa);
   const [modoVisualizacao, setModoVisualizacao] =
     useState<ModoVisualizacao>("split");
   const [grupoVariavelAtivo, setGrupoVariavelAtivo] =
@@ -351,6 +362,8 @@ export default function PaginaEditorContrato() {
     setValorTexto(String(contratoExistente.valor ?? 0));
     setStatus(contratoExistente.status ?? "rascunho");
     setConteudoMarkdown(contratoExistente.conteudo_markdown ?? "");
+    setGeradoPorIa(Boolean(contratoExistente.gerado_por_ia));
+    setMetadadosIa(contratoExistente.metadados_ia ?? {});
   }, [ehEdicao, contratoExistente]);
 
   // Preencher cidade do foro automaticamente com a cidade do prestador
@@ -445,6 +458,49 @@ export default function PaginaEditorContrato() {
   }, [
     clienteSelecionado,
     projetoSelecionado,
+    usuarioAtual,
+    valorNumerico,
+    cidadeForo,
+  ]);
+
+  const contextoProjetoIa = useMemo<ContextoProjetoContratoIa>(() => {
+    const normalizarDataIso = (valor?: string | null): string | null => {
+      if (!valor) return null;
+      const match = /^(\d{4}-\d{2}-\d{2})/.exec(valor.trim());
+      return match ? match[1] : null;
+    };
+
+    const cidadeForoFormatada = [
+      cidadeForo.trim() || usuarioAtual?.cidade?.trim() || "",
+      !cidadeForo.includes("/") && usuarioAtual?.uf?.trim()
+        ? usuarioAtual.uf.trim()
+        : "",
+    ]
+      .filter(Boolean)
+      .join("/");
+
+    return {
+      id: projetoSelecionado?.id,
+      titulo: projetoSelecionado?.titulo || titulo.trim() || undefined,
+      descricao: projetoSelecionado?.descricao || undefined,
+      tipo_cobranca: projetoSelecionado?.tipo_cobranca,
+      valor_total:
+        valorNumerico > 0
+          ? valorNumerico
+          : (projetoSelecionado?.valor_total ?? null),
+      valor_hora_meta: projetoSelecionado?.valor_hora_meta ?? null,
+      data_inicio: normalizarDataIso(projetoSelecionado?.data_inicio),
+      data_entrega: normalizarDataIso(projetoSelecionado?.data_entrega),
+      horas_estimadas: projetoSelecionado?.horas_estimadas ?? null,
+      cliente_nome: clienteSelecionado?.nome ?? null,
+      cliente_empresa: clienteSelecionado?.empresa ?? null,
+      prestador_nome: usuarioAtual?.nome_completo ?? null,
+      cidade_foro: cidadeForoFormatada || null,
+    };
+  }, [
+    projetoSelecionado,
+    titulo,
+    clienteSelecionado,
     usuarioAtual,
     valorNumerico,
     cidadeForo,
@@ -578,8 +634,20 @@ export default function PaginaEditorContrato() {
     };
   };
 
-  const salvarContratoAtual = async (): Promise<string | null> => {
-    if (!titulo.trim()) {
+  const salvarContratoAtual = async (
+    override?: Partial<{
+      titulo: string;
+      conteudoMarkdown: string;
+      geradoPorIa: boolean;
+      metadadosIa: Record<string, unknown>;
+    }>
+  ): Promise<string | null> => {
+    const tituloFinal = (override?.titulo ?? titulo).trim();
+    const markdownFinal = override?.conteudoMarkdown ?? conteudoMarkdown;
+    const flagIa = override?.geradoPorIa ?? geradoPorIa;
+    const metadadosFinais = override?.metadadosIa ?? metadadosIa;
+
+    if (!tituloFinal) {
       toast.error("Informe um título para o contrato.");
       return null;
     }
@@ -592,30 +660,93 @@ export default function PaginaEditorContrato() {
       await atualizarContrato.mutateAsync({
         id: contratoId,
         dados: {
-          titulo: titulo.trim(),
+          titulo: tituloFinal,
           id_cliente: idCliente,
           id_projeto: idProjeto || null,
           id_template: idTemplate || null,
           valor: valorNumerico,
           status,
-          conteudo_markdown: conteudoMarkdown,
+          conteudo_markdown: markdownFinal,
+          gerado_por_ia: flagIa,
+          metadados_ia: metadadosFinais,
         },
       });
       return contratoId;
     }
 
     const criado = await criarContrato.mutateAsync({
-      titulo: titulo.trim(),
+      titulo: tituloFinal,
       id_cliente: idCliente,
       id_projeto: idProjeto || null,
       id_template: idTemplate || null,
       valor: valorNumerico,
       status,
-      conteudo_markdown: conteudoMarkdown,
+      conteudo_markdown: markdownFinal,
+      gerado_por_ia: flagIa,
+      metadados_ia: metadadosFinais,
     });
     inicializadoRef.current = criado.id;
     navigate(`/contratos/${criado.id}`, { replace: true });
     return criado.id;
+  };
+
+  const handleAplicarContratoIaNoEditor = (dados: DadosContratoGeradoIA) => {
+    if (dados.titulo.trim()) {
+      setTitulo(dados.titulo.trim());
+    }
+    setConteudoMarkdown(dados.conteudoMarkdown);
+    setGeradoPorIa(true);
+    if (dados.metadadosIa) {
+      setMetadadosIa(
+        dados.metadadosIa as unknown as Record<string, unknown>
+      );
+    }
+    setModoAssistenteIa(false);
+    toast.success("Contrato gerado com IA aplicado ao editor.");
+  };
+
+  const handleSalvarContratoIa = async (dados: DadosContratoGeradoIA) => {
+    const tituloFinal = dados.titulo.trim() || titulo;
+    const metaFinal = dados.metadadosIa
+      ? (dados.metadadosIa as unknown as Record<string, unknown>)
+      : metadadosIa;
+
+    setTitulo(tituloFinal);
+    setConteudoMarkdown(dados.conteudoMarkdown);
+    setGeradoPorIa(true);
+    setMetadadosIa(metaFinal);
+
+    try {
+      const idSalvo = await salvarContratoAtual({
+        titulo: tituloFinal,
+        conteudoMarkdown: dados.conteudoMarkdown,
+        geradoPorIa: true,
+        metadadosIa: metaFinal,
+      });
+      if (idSalvo) {
+        setModoAssistenteIa(false);
+      }
+    } catch {
+      // Erro já exibido pelo hook
+    }
+  };
+
+  const handleSalvarComoTemplateIa = async (dados: DadosContratoGeradoIA) => {
+    const tituloTemplate =
+      dados.titulo.trim() || "Template de Contrato (IA)";
+    try {
+      await criarTemplate.mutateAsync({
+        tipo: "contrato",
+        titulo: tituloTemplate,
+        descricao:
+          "Template de contrato gerado com IA preservando variáveis {{...}}.",
+        conteudo_texto: dados.conteudoMarkdown,
+        variaveis: extrairVariaveisTemplate(dados.conteudoMarkdown),
+      });
+      toast.success(`Template "${tituloTemplate}" salvo na biblioteca.`);
+    } catch {
+      // Erro já exibido pelo hook
+    }
   };
 
   const handleSalvar = async () => {
@@ -757,6 +888,16 @@ export default function PaginaEditorContrato() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant={modoAssistenteIa ? "default" : "secondary"}
+            size="sm"
+            onClick={() => setModoAssistenteIa((prev) => !prev)}
+          >
+            <Sparkles className="h-4 w-4" />
+            {modoAssistenteIa ? "Voltar ao Editor Manual" : "Criar/Refinar com IA"}
+          </Button>
+
           <Button
             type="button"
             variant="outline"
@@ -957,6 +1098,21 @@ export default function PaginaEditorContrato() {
         </CardContent>
       </Card>
 
+      {/* Modo Assistente de Contrato com IA (Split-Screen) */}
+      {modoAssistenteIa ? (
+        <AssistenteContratoIA
+          contextoProjeto={contextoProjetoIa}
+          contextoInterpolacao={contextoInterpolacao}
+          tituloInicial={titulo}
+          markdownInicial={ehEdicao ? conteudoMarkdown : undefined}
+          salvandoContrato={salvandoContrato}
+          salvandoTemplate={criarTemplate.isPending}
+          onAplicarNoEditor={handleAplicarContratoIaNoEditor}
+          onSalvarContrato={handleSalvarContratoIa}
+          onSalvarComoTemplate={handleSalvarComoTemplateIa}
+        />
+      ) : (
+        <>
       {/* Banner de variáveis pendentes */}
       {resultadoInterpolacao.variaveisPendentes.length > 0 && (
         <div className="contrato-ocultar-impressao flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50/80 p-3.5 text-amber-950 dark:border-amber-800/80 dark:bg-amber-950/30 dark:text-amber-200">
@@ -1157,6 +1313,8 @@ export default function PaginaEditorContrato() {
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }
