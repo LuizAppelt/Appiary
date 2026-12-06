@@ -27,6 +27,11 @@ import { criarModuloUsuarios } from "./hooks/use-usuarios";
 import { criarModuloPerfil } from "./hooks/use-perfil";
 import { criarModuloPainel } from "./hooks/use-painel";
 import { criarModuloAuditoria } from "./hooks/use-auditoria";
+import { criarModuloClientes } from "./hooks/use-clientes";
+import { criarModuloProjetos } from "./hooks/use-projetos";
+import { criarModuloContratos } from "./hooks/use-contratos";
+import { criarModuloTemplates } from "./hooks/use-templates";
+import { criarModuloAnexos } from "./hooks/use-anexos";
 
 export const ContextoProvedorDados = createContext<ProvedorDadosApp | null>(null);
 
@@ -157,6 +162,37 @@ export function FirebaseDataProvider({ children }: { children: ReactNode }) {
       queryClient.invalidateQueries({ queryKey: ["audit-logs"] });
     });
 
+    // Listeners FMS (Etapa 1) — todos filtrados por `id_usuario == uid`
+    registrarListenerQuery(COLECOES_FIRESTORE.CLIENTES, () => {
+      queryClient.invalidateQueries({ queryKey: ["clientes"] });
+      queryClient.invalidateQueries({ queryKey: ["cliente"] });
+    });
+
+    registrarListenerQuery(COLECOES_FIRESTORE.PROJETOS, () => {
+      queryClient.invalidateQueries({ queryKey: ["projetos"] });
+      queryClient.invalidateQueries({ queryKey: ["projeto"] });
+    });
+
+    registrarListenerQuery(COLECOES_FIRESTORE.CONTRATOS, () => {
+      queryClient.invalidateQueries({ queryKey: ["contratos"] });
+      queryClient.invalidateQueries({ queryKey: ["contrato"] });
+    });
+
+    registrarListenerQuery(COLECOES_FIRESTORE.TEMPLATES, () => {
+      queryClient.invalidateQueries({ queryKey: ["templates"] });
+      queryClient.invalidateQueries({ queryKey: ["template"] });
+    });
+
+    registrarListenerQuery(COLECOES_FIRESTORE.REGISTROS_TEMPO, () => {
+      queryClient.invalidateQueries({ queryKey: ["registros-tempo"] });
+      queryClient.invalidateQueries({ queryKey: ["cards"] });
+      queryClient.invalidateQueries({ queryKey: ["card"] });
+    });
+
+    registrarListenerQuery(COLECOES_FIRESTORE.ANEXOS, () => {
+      queryClient.invalidateQueries({ queryKey: ["anexos"] });
+    });
+
     // Listener direto no documento do usuário (`usuarios/{uid}`)
     let primeiroPerfil = true;
     const unsubPerfil = onSnapshot(
@@ -191,6 +227,11 @@ export function FirebaseDataProvider({ children }: { children: ReactNode }) {
   const moduloPerfil = criarModuloPerfil();
   const moduloPainel = criarModuloPainel();
   const moduloAuditoria = criarModuloAuditoria();
+  const moduloClientes = criarModuloClientes();
+  const moduloProjetos = criarModuloProjetos();
+  const moduloContratos = criarModuloContratos();
+  const moduloTemplates = criarModuloTemplates();
+  const moduloAnexos = criarModuloAnexos();
 
   const provider: ProvedorDadosApp = {
     ...moduloCartoes,
@@ -201,6 +242,11 @@ export function FirebaseDataProvider({ children }: { children: ReactNode }) {
     ...moduloPerfil,
     ...moduloPainel,
     ...moduloAuditoria,
+    ...moduloClientes,
+    ...moduloProjetos,
+    ...moduloContratos,
+    ...moduloTemplates,
+    ...moduloAnexos,
   };
 
   return (

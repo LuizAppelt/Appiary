@@ -42,8 +42,12 @@ import type {
   UpdatePasswordInput,
   Tema,
 } from "../tipos";
-import { excluirDocumentosEmLote } from "../auxiliares";
-import { salvarChecklistsLocais, salvarMetadadosLocais } from "../storage-local";
+import {
+  excluirDocumentosEmLote,
+  sanitizarObjetoFirestore,
+  stringOpcionalOuNula,
+} from "../auxiliares";
+import { salvarChecklistsLocais } from "../storage-local";
 
 function mapearUsuarioParaPerfil(id: string, data: Partial<UsuarioDoc>, uidFallback: string): Profile {
   const nome = data.nome_completo || "Usuário";
@@ -60,6 +64,12 @@ function mapearUsuarioParaPerfil(id: string, data: Partial<UsuarioDoc>, uidFallb
     url_avatar: data.url_avatar ?? null,
     cores_colunas: data.cores_colunas ?? null,
     criado_em: criadoEm,
+    documento: data.documento ?? null,
+    telefone: data.telefone ?? null,
+    endereco: data.endereco ?? null,
+    cidade: data.cidade ?? null,
+    uf: data.uf ?? null,
+    tipo_prestador: data.tipo_prestador ?? null,
     // Campos extras preservados para retrocompatibilidade
     ...(data.id_usuario ? { id_usuario: data.id_usuario } : { id_usuario: uidFallback }),
     ...(data.funcao ? { funcao: data.funcao, role: data.funcao } : {}),
@@ -167,41 +177,81 @@ export function criarModuloPerfil() {
           const firestore = obterFirestoreObrigatorio();
           if (!user?.uid) throw new Error("Usuário não autenticado.");
 
-          const nome = (fields.nomeCompleto ?? fields.fullName ?? "").trim();
-          const inic =
-            (fields.iniciais ?? fields.initials ?? nome.slice(0, 2)).toUpperCase() || "U";
+          const nomeInformado = (fields.nomeCompleto ?? fields.fullName ?? "").trim().slice(0, 120);
+          const inicInformado = (fields.iniciais ?? fields.initials ?? "").trim().toUpperCase().slice(0, 4);
           const agoraIso = new Date().toISOString();
 
           const patch: Record<string, any> = {
-            nome_completo: nome,
-            iniciais: inic,
             atualizado_em: agoraIso,
           };
-          if (fields.email) patch.email = fields.email.trim().toLowerCase();
+          if (nomeInformado.length > 0) {
+            patch.nome_completo = nomeInformado;
+            patch.iniciais = inicInformado || nomeInformado.slice(0, 2).toUpperCase() || "U";
+          } else if (inicInformado.length > 0) {
+            patch.iniciais = inicInformado;
+          }
+          if (fields.email && fields.email.trim().length >= 3) {
+            patch.email = fields.email.trim().toLowerCase().slice(0, 254);
+          }
+          if (fields.documento !== undefined) {
+            patch.documento = stringOpcionalOuNula(fields.documento, 0, 32);
+          }
+          if (fields.telefone !== undefined) {
+            patch.telefone = stringOpcionalOuNula(fields.telefone, 0, 32);
+          }
+          if (fields.endereco !== undefined) {
+            patch.endereco = stringOpcionalOuNula(fields.endereco, 0, 300);
+          }
+          if (fields.cidade !== undefined) {
+            patch.cidade = stringOpcionalOuNula(fields.cidade, 0, 100);
+          }
+          if (fields.uf !== undefined) {
+            const ufLimpa = stringOpcionalOuNula(fields.uf, 0, 4);
+            patch.uf = ufLimpa ? ufLimpa.toUpperCase() : null;
+          }
+          if (fields.tipo_prestador !== undefined) {
+            patch.tipo_prestador =
+              fields.tipo_prestador === "PF" || fields.tipo_prestador === "PJ"
+                ? fields.tipo_prestador
+                : null;
+          }
 
           const refUsuario = doc(firestore, COLECOES_FIRESTORE.USUARIOS, user.uid);
           const snap = await getDoc(refUsuario);
           if (snap.exists()) {
-            await updateDoc(refUsuario, patch);
+            await updateDoc(refUsuario, sanitizarObjetoFirestore(patch));
           } else {
-            await setDoc(refUsuario, {
-              id_usuario: user.uid,
-              nome_completo: nome || obterNomeExibicaoFirebase(user),
-              iniciais: inic,
-              email: fields.email?.trim().toLowerCase() || user.email || "",
-              funcao: "Membro",
-              status: "active",
-              tema: "dark",
-              url_avatar: normalizarUrlAvatar(user.photoURL),
-              convidado_em: null,
-              criado_em: agoraIso,
-              atualizado_em: agoraIso,
-            });
+            const nomeFinal = nomeInformado || obterNomeExibicaoFirebase(user);
+            const inicFinal = inicInformado || nomeFinal.slice(0, 2).toUpperCase() || "U";
+            await setDoc(
+              refUsuario,
+              sanitizarObjetoFirestore({
+                id_usuario: user.uid,
+                nome_completo: nomeFinal,
+                iniciais: inicFinal,
+                email: fields.email?.trim().toLowerCase() || user.email || "",
+                funcao: "Membro",
+                status: "active",
+                tema: "dark",
+                url_avatar: normalizarUrlAvatar(user.photoURL),
+                convidado_em: null,
+                criado_em: agoraIso,
+                atualizado_em: agoraIso,
+                ...(fields.documento !== undefined ? { documento: patch.documento } : {}),
+                ...(fields.telefone !== undefined ? { telefone: patch.telefone } : {}),
+                ...(fields.endereco !== undefined ? { endereco: patch.endereco } : {}),
+                ...(fields.cidade !== undefined ? { cidade: patch.cidade } : {}),
+                ...(fields.uf !== undefined ? { uf: patch.uf } : {}),
+                ...(fields.tipo_prestador !== undefined
+                  ? { tipo_prestador: patch.tipo_prestador }
+                  : {}),
+              })
+            );
           }
 
-          if (auth?.currentUser && nome) {
+          if (auth?.currentUser && nomeInformado) {
             try {
-              await updateProfile(auth.currentUser, { displayName: nome });
+              await updateProfile(auth.currentUser, { displayName: nomeInformado });
             } catch (errProfile) {
               console.warn("Aviso ao atualizar displayName no Firebase Auth:", errProfile);
             }
@@ -219,9 +269,17 @@ export function criarModuloPerfil() {
               ...previous,
               nome_completo: nome,
               iniciais: inic,
-              email: fields.email,
+              email: fields.email ?? previous.email,
               full_name: nome,
               initials: inic,
+              ...(fields.documento !== undefined ? { documento: fields.documento } : {}),
+              ...(fields.telefone !== undefined ? { telefone: fields.telefone } : {}),
+              ...(fields.endereco !== undefined ? { endereco: fields.endereco } : {}),
+              ...(fields.cidade !== undefined ? { cidade: fields.cidade } : {}),
+              ...(fields.uf !== undefined ? { uf: fields.uf } : {}),
+              ...(fields.tipo_prestador !== undefined
+                ? { tipo_prestador: fields.tipo_prestador }
+                : {}),
             });
           }
           return { previous };
@@ -434,6 +492,7 @@ export function criarModuloPerfil() {
             COLECOES_FIRESTORE.COMENTARIOS,
             COLECOES_FIRESTORE.ITENS_CHECKLIST,
             COLECOES_FIRESTORE.CHECKLISTS,
+            COLECOES_FIRESTORE.REGISTROS_TEMPO,
             COLECOES_FIRESTORE.CARTOES,
           ];
 
@@ -455,10 +514,10 @@ export function criarModuloPerfil() {
 
           await excluirDocumentosEmLote(firestore, refs);
           salvarChecklistsLocais({});
-          salvarMetadadosLocais({});
         },
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: ["cards"] });
+          queryClient.invalidateQueries({ queryKey: ["registros-tempo"] });
           queryClient.invalidateQueries({ queryKey: ["comments"] });
           queryClient.invalidateQueries({ queryKey: ["comment-counts"] });
           queryClient.invalidateQueries({ queryKey: ["dashboard-kpis"] });

@@ -21,6 +21,28 @@ import type {
   TipoEntidadeAuditoria,
 } from "@/tipos/auditoria";
 
+export type TipoAcaoAuditoriaFms =
+  | TipoAcaoAuditoria
+  | "IA_PLANEJAMENTO"
+  | "SYNC_GITHUB"
+  | "ENVIO_EMAIL";
+
+export type TipoEntidadeAuditoriaFms =
+  | TipoEntidadeAuditoria
+  | "Cliente"
+  | "Projeto"
+  | "Contrato"
+  | "Template"
+  | "IA"
+  | "GitHub"
+  | "Email";
+
+export interface EntradaRegistrarLogFms
+  extends Omit<EntradaRegistrarLog, "acao" | "entidade"> {
+  acao: TipoAcaoAuditoriaFms;
+  entidade: TipoEntidadeAuditoriaFms;
+}
+
 export const CHAVE_STORAGE_LOGS = "sgdi-logs-auditoria-v1";
 
 // Base histórica inicial para auditoria e conformidade imediata
@@ -173,7 +195,7 @@ export function sanitizarMetadadosFirestore(
 }
 
 export async function registrarLogAuditoria(
-  entrada: EntradaRegistrarLog
+  entrada: EntradaRegistrarLog | EntradaRegistrarLogFms
 ): Promise<LogAuditoria> {
   const agoraIso = new Date().toISOString();
 
@@ -203,8 +225,8 @@ export async function registrarLogAuditoria(
     id_usuario: usuarioId,
     usuario_nome: usuarioNome || "Usuário",
     usuario_email: usuarioEmail || null,
-    acao: entrada.acao,
-    entidade: entrada.entidade,
+    acao: entrada.acao as TipoAcaoAuditoria,
+    entidade: entrada.entidade as TipoEntidadeAuditoria,
     entidade_id: entrada.entidade_id ? String(entrada.entidade_id) : null,
     entidade_titulo: entrada.entidade_titulo || null,
     detalhes: entrada.detalhes,

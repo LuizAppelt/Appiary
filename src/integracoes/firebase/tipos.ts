@@ -62,6 +62,32 @@ export interface ColunaConfigProjeto {
   icon: string;
 }
 
+export interface ChecklistTemplateProjeto {
+  titulo: string;
+  prioridade?: "low" | "medium" | "high";
+  itens?: string[];
+}
+
+export interface CartaoTemplateProjeto {
+  titulo: string;
+  descricao?: string;
+  coluna?: string;
+  prioridade?: "low" | "medium" | "high";
+  complexidade?: "low" | "medium" | "high" | "very-high";
+  horas_estimadas?: number;
+  fora_escopo?: boolean;
+  checklists?: ChecklistTemplateProjeto[];
+}
+
+export interface EstruturaTemplateProjeto {
+  colunas_config?: ColunaConfigProjeto[];
+  tarefas?: CartaoTemplateProjeto[];
+  cartoes?: CartaoTemplateProjeto[];
+  tipo_cobranca?: TipoCobrancaProjeto;
+  valor_hora_meta?: number;
+  horas_estimadas?: number;
+}
+
 /** Coleção `usuarios` — Doc ID = `{uid}` do Firebase Auth */
 export interface UsuarioDoc {
   id?: string;
@@ -127,6 +153,7 @@ export interface ChecklistDoc {
   prioridade?: string;
   posicao: number;
   criado_em: string;
+  atualizado_em?: string;
 }
 
 /** Coleção `itens_checklist` — Doc ID auto-gerado */
@@ -139,6 +166,7 @@ export interface ItemChecklistDoc {
   esta_concluido: boolean;
   posicao: number;
   criado_em: string;
+  atualizado_em?: string;
 }
 
 /** Coleção `comentarios` — Doc ID auto-gerado */
@@ -152,6 +180,7 @@ export interface ComentarioDoc {
   visivel_cliente?: boolean;
   autor_externo_nome?: string | null;
   criado_em: string;
+  atualizado_em?: string;
 }
 
 /** Coleção `logs_auditoria` — Doc ID auto-gerado (append-only) */
@@ -263,6 +292,7 @@ export interface RegistroTempoDoc {
   tipo: TipoRegistroTempo;
   faturavel: boolean;
   criado_em: string;
+  atualizado_em?: string;
 }
 
 /** Coleção `anexos` — FMS Etapa 1 */
@@ -278,6 +308,7 @@ export interface AnexoDoc {
   storage_path: string;
   visivel_cliente: boolean;
   criado_em: string;
+  atualizado_em?: string;
 }
 
 /** Coleção `emails_projetos_vinculos` — FMS Etapa 4 */
