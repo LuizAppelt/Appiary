@@ -1,23 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   IconAlertTriangle,
+  IconCheck,
   IconChevronDown,
   IconChevronUp,
-  IconDownload,
+  IconHistory,
   IconLoader2,
   IconMail,
-  IconMailOpened,
-  IconPaperclip,
-  IconPlus,
-  IconRefresh,
-  IconSearch,
+  IconPlugConnected,
   IconSettings,
 } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { Button } from '@/componentes/base/botao';
-import { Input } from '@/componentes/ui/campo-texto';
-import { Badge } from '@/componentes/ui/emblema';
 import {
   Card,
   CardContent,
@@ -25,35 +20,22 @@ import {
   CardHeader,
   CardTitle,
 } from '@/componentes/ui/cartao';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/componentes/ui/dialogo';
 import { useDataProvider } from '@/lib/provedor-dados';
 import { useStatusIntegracoes } from '@/lib/integracoes/hooks/use-github';
 import {
-  useAlterarLeituraThreadGmail,
-  useBaixarAnexoGmail,
   useEnviarEmailGmail,
   useIniciarAuthGmail,
-  useResponderThreadGmail,
-  useThreadGmail,
-  useThreadsGmail,
 } from '@/lib/integracoes/hooks/use-gmail';
 import {
   calcularDiasRestantesRefreshGmail,
   ehErroReauthGmail,
-  type AnexoEmailMetadados,
-  type ResumoThreadGmail,
 } from '@/lib/integracoes/cliente-gmail';
 import type { ContextoInterpolacaoTemplate } from '@/lib/interpolador-template';
 import type { Cliente, Contrato, Projeto } from '@/lib/provedor-dados/tipos';
-import { cn } from '@/lib/utilitarios';
-import { LeitorEmailSeguro } from './LeitorEmailSeguro';
-import { CompositorEmail } from './CompositorEmail';
+import {
+  CompositorGmailDireto,
+  type DadosEnvioGmailDireto,
+} from './CompositorGmailDireto';
 
 export interface CentralEmailsProps {
   clienteId?: string;
@@ -64,23 +46,46 @@ export interface CentralEmailsProps {
   contratosProjeto?: Contrato[];
 }
 
-function formatarDataCurtaEmail(dataBruta: string): string {
-  if (!dataBruta) return '';
-  const parsed = Date.parse(dataBruta);
-  if (!Number.isFinite(parsed)) return dataBruta;
+interface RegistroEnvioLocal {
+  id: string;
+  para: string;
+  assunto: string;
+  enviadoEm: string;
+  totalAnexos: number;
+}
+
+function chaveHistoricoLocal(clienteId?: string, projetoId?: string): string {
+  return `appiary-gmail-enviados-v1:${clienteId ?? 'sem-cliente'}:${projetoId ?? 'geral'}`;
+}
+
+function carregarHistoricoLocal(chave: string): RegistroEnvioLocal[] {
+  try {
+    const bruto = localStorage.getItem(chave);
+    if (!bruto) return [];
+    const parsed = JSON.parse(bruto);
+    return Array.isArray(parsed) ? (parsed as RegistroEnvioLocal[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function salvarHistoricoLocal(chave: string, itens: RegistroEnvioLocal[]): void {
+  try {
+    localStorage.setItem(chave, JSON.stringify(itens.slice(0, 15)));
+  } catch {
+    // Ignorar erros de quota
+  }
+}
+
+function formatarDataEnvio(iso: string): string {
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return '';
   return new Intl.DateTimeFormat('pt-BR', {
     day: '2-digit',
     month: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
   }).format(new Date(parsed));
-}
-
-function extrairNomeRemetente(de: string): string {
-  const limpo = de.trim();
-  const match = /^"?([^"<]+)"?\s*</.exec(limpo);
-  if (match && match[1].trim()) return match[1].trim();
-  return limpo;
 }
 
 export function CentralEmails({
@@ -91,14 +96,16 @@ export function CentralEmails({
   projeto,
   contratosProjeto = [],
 }: CentralEmailsProps) {
-  const { useTemplates, useProfile } = useDataProvider();
+  const { useTemplates, useCurrentUser } = useDataProvider();
   const { data: templates = [] } = useTemplates({ tipo: 'email' });
-  const { data: perfil } = useProfile();
+  const { data: perfil } = useCurrentUser();
 
   const { data: statusIntegracoes, isLoading: carregandoStatus } =
     useStatusIntegracoes();
   const { mutateAsync: iniciarAuthGmail, isPending: iniciandoAuth } =
     useIniciarAuthGmail();
+  const { mutateAsync: enviarEmail, isPending: enviando } =
+    useEnviarEmailGmail();
 
   const gmailStatus = statusIntegracoes?.gmail as
     | (NonNullable<typeof statusIntegracoes>['gmail'] & {
@@ -106,124 +113,43 @@ export function CentralEmails({
         refresh_emitido_em?: string | null;
       })
     | undefined;
+
   const gmailConectado = Boolean(gmailStatus?.conectado);
   const gmailExpirado = gmailStatus?.status === 'expirado';
+  const contaGmail = gmailStatus?.conta_externa || gmailStatus?.email || null;
   const diasRestantesRefresh = calcularDiasRestantesRefreshGmail(gmailStatus);
 
-  const [busca, setBusca] = useState('');
-  const [buscaAplicada, setBuscaAplicada] = useState('');
-  const [apenasNaoLidas, setApenasNaoLidas] = useState(false);
-  const [pageToken, setPageToken] = useState<string | undefined>(undefined);
-  const [threadsAcumuladas, setThreadsAcumuladas] = useState<ResumoThreadGmail[]>([]);
-  const [threadSelecionadaId, setThreadSelecionadaId] = useState<string | null>(null);
-  const [mensagensExpandidas, setMensagensExpandidas] = useState<Record<string, boolean>>(
-    {}
-  );
-  const [modalNovoAberto, setModalNovoAberto] = useState(false);
   const [reauthNecessaria, setReauthNecessaria] = useState(false);
+  const [historicoAberto, setHistoricoAberto] = useState(false);
 
-  const parametrosLista = useMemo(
-    () => ({
-      cliente_id: clienteId,
-      projeto_id: projetoId,
-      email_cliente: emailCliente?.trim() || undefined,
-      q: buscaAplicada || undefined,
-      apenas_nao_lidas: apenasNaoLidas,
-      limite: 20,
-      page_token: pageToken,
-    }),
-    [clienteId, projetoId, emailCliente, buscaAplicada, apenasNaoLidas, pageToken]
+  const chaveHist = useMemo(
+    () => chaveHistoricoLocal(clienteId, projetoId),
+    [clienteId, projetoId]
   );
-
-  const {
-    data: respostaThreads,
-    isLoading: carregandoThreads,
-    isFetching: atualizandoThreads,
-    error: erroThreads,
-    refetch: recarregarThreads,
-  } = useThreadsGmail(parametrosLista, gmailConectado && Boolean(emailCliente?.trim()));
-
-  const {
-    data: detalheThread,
-    isLoading: carregandoDetalhe,
-    error: erroDetalhe,
-  } = useThreadGmail(threadSelecionadaId, gmailConectado);
-
-  const { mutateAsync: enviarEmail, isPending: enviandoNovo } =
-    useEnviarEmailGmail();
-  const { mutateAsync: responderThread, isPending: enviandoResposta } =
-    useResponderThreadGmail(threadSelecionadaId ?? '');
-  const { mutateAsync: alterarLeitura, isPending: alterandoLeitura } =
-    useAlterarLeituraThreadGmail();
-  const { mutateAsync: baixarAnexo, isPending: baixandoAnexo } =
-    useBaixarAnexoGmail();
-
-  useEffect(() => {
-    if (!respostaThreads) return;
-    if (!pageToken) {
-      setThreadsAcumuladas(respostaThreads.threads);
-    } else {
-      setThreadsAcumuladas((prev) => {
-        const existentes = new Set(prev.map((t) => t.id));
-        const novas = respostaThreads.threads.filter((t) => !existentes.has(t.id));
-        return [...prev, ...novas];
-      });
-    }
-  }, [respostaThreads, pageToken]);
-
-  useEffect(() => {
-    if (ehErroReauthGmail(erroThreads) || ehErroReauthGmail(erroDetalhe)) {
-      setReauthNecessaria(true);
-    }
-  }, [erroThreads, erroDetalhe]);
-
-  // Expandir automaticamente a última mensagem quando a thread carregar
-  useEffect(() => {
-    if (!detalheThread?.mensagens?.length) return;
-    const ultima = detalheThread.mensagens[detalheThread.mensagens.length - 1];
-    setMensagensExpandidas({ [ultima.id]: true });
-  }, [detalheThread?.id, detalheThread?.mensagens]);
+  const [enviadosLocais, setEnviadosLocais] = useState<RegistroEnvioLocal[]>(() =>
+    carregarHistoricoLocal(chaveHist)
+  );
 
   const contextoInterpolacao = useMemo<ContextoInterpolacaoTemplate>(
     () => ({
-      cliente: cliente
-        ? {
-            nome: cliente.nome,
-            empresa: cliente.empresa,
-            documento: cliente.documento,
-            email: cliente.email,
-            telefone: cliente.telefone,
-            endereco: cliente.endereco,
-          }
-        : emailCliente
-          ? { email: emailCliente }
-          : undefined,
-      projeto: projeto
-        ? {
-            titulo: projeto.titulo,
-            descricao: projeto.descricao,
-            valor_total: projeto.valor_total,
-            data_inicio: projeto.data_inicio,
-            data_entrega: projeto.data_entrega,
-            horas_estimadas: projeto.horas_estimadas,
-          }
-        : undefined,
+      cliente: cliente ?? undefined,
+      projeto: projeto ?? undefined,
       prestador: perfil
         ? {
-            nome: perfil.nome_completo,
-            email: perfil.email,
-            documento: perfil.documento_prestador,
-            telefone: perfil.telefone_prestador,
-            endereco: perfil.endereco_prestador,
-            cidade: perfil.cidade_prestador,
-            uf: perfil.uf_prestador,
+            nome: perfil.nome_completo || perfil.full_name || undefined,
+            email: perfil.email || undefined,
+            razao_social: perfil.razao_social || undefined,
+            documento: perfil.documento || undefined,
+            telefone: perfil.telefone || undefined,
+            endereco: perfil.endereco || undefined,
+            chave_pix: perfil.chave_pix || undefined,
           }
         : undefined,
     }),
-    [cliente, emailCliente, projeto, perfil]
+    [cliente, projeto, perfil]
   );
 
-  const lidarComReconectar = async () => {
+  const lidarComConectarGmail = async () => {
     try {
       const { url } = await iniciarAuthGmail();
       window.location.href = url;
@@ -231,72 +157,61 @@ export function CentralEmails({
       toast.error(
         err instanceof Error
           ? err.message
-          : 'Não foi possível iniciar a reconexão com o Gmail.'
+          : 'Não foi possível iniciar a conexão com o Gmail.'
       );
     }
   };
 
-  const lidarComDownloadAnexo = async (
-    messageId: string,
-    anexo: AnexoEmailMetadados
-  ) => {
+  const lidarComEnviar = async (dados: DadosEnvioGmailDireto) => {
     try {
-      const blob = await baixarAnexo({
-        messageId,
-        attachmentId: anexo.attachmentId,
-        filename: anexo.filename,
+      await enviarEmail({
+        para: dados.para,
+        cc: dados.cc,
+        bcc: dados.bcc,
+        assunto: dados.assunto,
+        corpo_html: dados.corpoHtml,
+        cliente_id: clienteId,
+        projeto_id: projetoId,
+        contrato_id: dados.contratoId,
+        anexos: dados.anexos,
       });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = anexo.filename || 'anexo';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+
+      const novoRegistro: RegistroEnvioLocal = {
+        id: `${Date.now()}`,
+        para: dados.para,
+        assunto: dados.assunto,
+        enviadoEm: new Date().toISOString(),
+        totalAnexos: dados.anexos.length + (dados.contratoId ? 1 : 0),
+      };
+      setEnviadosLocais((anteriores) => {
+        const atualizados = [novoRegistro, ...anteriores].slice(0, 15);
+        salvarHistoricoLocal(chaveHist, atualizados);
+        return atualizados;
+      });
+
+      setReauthNecessaria(false);
+      toast.success(`E-mail enviado para ${dados.para}!`);
     } catch (err) {
       if (ehErroReauthGmail(err)) {
         setReauthNecessaria(true);
+        toast.error(
+          'Sua autorização do Gmail expirou. Seu rascunho foi preservado — clique em Renovar conexão.'
+        );
+        return;
       }
       toast.error(
-        err instanceof Error ? err.message : 'Erro ao baixar anexo do e-mail.'
+        err instanceof Error ? err.message : 'Erro ao enviar o e-mail.'
       );
+      throw err;
     }
   };
-
-  const lidarComToggleLeitura = async () => {
-    if (!detalheThread) return;
-    try {
-      const marcarComoLida = detalheThread.nao_lida;
-      await alterarLeitura({ threadId: detalheThread.id, lida: marcarComoLida });
-      toast.success(
-        marcarComoLida
-          ? 'Thread marcada como lida.'
-          : 'Thread marcada como não lida.'
-      );
-    } catch (err) {
-      if (ehErroReauthGmail(err)) {
-        setReauthNecessaria(true);
-      }
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : 'Não foi possível atualizar o status de leitura.'
-      );
-    }
-  };
-
-  const chaveRascunhoNovo = `sgdi-gmail-rascunho-novo-${projetoId ?? clienteId ?? 'geral'}`;
-  const chaveRascunhoResposta = `sgdi-gmail-rascunho-resp-${threadSelecionadaId ?? 'none'}`;
 
   if (carregandoStatus) {
     return (
-      <Card>
-        <CardContent className="py-8 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-          <IconLoader2 className="size-4 animate-spin" />
-          Verificando conexão com o Gmail...
-        </CardContent>
-      </Card>
+      <div className="rounded-lg border border-border bg-card p-6 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+        <IconLoader2 className="size-4 animate-spin" />
+        Verificando conexão com o Gmail...
+      </div>
     );
   }
 
@@ -304,518 +219,152 @@ export function CentralEmails({
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
-            <IconMail className="size-5 text-primary" />
-            Central de E-mails Gmail
-          </CardTitle>
-          <CardDescription>
-            Leia threads, responda na mesma conversa e envie contratos em PDF direto
-            desta página.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col items-center text-center gap-3 py-6">
-          <p className="text-sm text-muted-foreground max-w-md">
-            Sua conta Gmail ainda não está conectada. Conecte via Google OAuth 2.0 nas
-            configurações de integrações para ativar a central de e-mails.
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              className="gap-1.5"
-              onClick={lidarComReconectar}
-              disabled={iniciandoAuth}
-            >
-              {iniciandoAuth ? (
-                <IconLoader2 className="size-4 animate-spin" />
-              ) : (
-                <IconMail className="size-4" />
-              )}
-              Conectar Gmail agora
-            </Button>
-            <Link to="/settings?aba=integracoes">
-              <Button variant="outline" size="sm" className="gap-1.5">
-                <IconSettings className="size-4" />
-                Ir para Integrações
-              </Button>
-            </Link>
+          <div className="flex items-center gap-3">
+            <div className="size-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <IconMail className="size-5" />
+            </div>
+            <div>
+              <CardTitle className="text-base">
+                Envio direto de e-mail pelo Gmail
+              </CardTitle>
+              <CardDescription>
+                Conecte sua conta Gmail para enviar mensagens, templates e contratos em PDF direto para o cliente sem exibir sua caixa de entrada pessoal.
+              </CardDescription>
+            </div>
           </div>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            onClick={lidarComConectarGmail}
+            disabled={iniciandoAuth}
+            className="gap-2"
+          >
+            {iniciandoAuth ? (
+              <IconLoader2 className="size-4 animate-spin" />
+            ) : (
+              <IconPlugConnected className="size-4" />
+            )}
+            Conectar Gmail
+          </Button>
+          <Link to="/configuracoes">
+            <Button type="button" variant="outline" className="gap-1.5">
+              <IconSettings className="size-4" />
+              Ir para Configurações
+            </Button>
+          </Link>
         </CardContent>
       </Card>
     );
   }
 
-  if (!emailCliente?.trim()) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
-            <IconMail className="size-5 text-primary" />
-            Central de E-mails Gmail
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="py-6 text-center space-y-2">
-          <p className="text-sm text-muted-foreground">
-            Este cliente ainda não possui um endereço de e-mail cadastrado.
-          </p>
-          {clienteId && (
-            <Link to={`/clientes/${clienteId}`}>
-              <Button variant="outline" size="sm">
-                Cadastrar e-mail do cliente
-              </Button>
-            </Link>
-          )}
-        </CardContent>
-      </Card>
-    );
-  }
+  const precisaRenovar = gmailExpirado || reauthNecessaria;
+  const alertaExpiracaoProxima =
+    !precisaRenovar &&
+    diasRestantesRefresh !== null &&
+    diasRestantesRefresh <= 2;
+
+  const chaveRascunho = `appiary-rascunho-mail:${clienteId ?? 'sem-cliente'}:${projetoId ?? 'geral'}`;
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <CardTitle className="text-base flex items-center gap-2">
-              <IconMail className="size-5 text-primary" />
-              Central de E-mails Gmail
-              {gmailStatus?.conta_externa || gmailStatus?.email ? (
-                <Badge variant="secondary" className="text-[11px] font-normal">
-                  {gmailStatus.conta_externa || gmailStatus.email}
-                </Badge>
-              ) : null}
-            </CardTitle>
-            <CardDescription>
-              Conversas filtradas por <strong>{emailCliente}</strong>
-            </CardDescription>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {diasRestantesRefresh !== null && diasRestantesRefresh <= 1 && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={lidarComReconectar}
-                disabled={iniciandoAuth}
-                className="h-8 text-xs gap-1 border-amber-500/40 text-amber-700 dark:text-amber-300"
-              >
-                <IconAlertTriangle className="size-3.5" />
-                Renovar conexão Gmail
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 gap-1.5"
-              onClick={() => {
-                setPageToken(undefined);
-                void recarregarThreads();
-              }}
-              disabled={atualizandoThreads}
-            >
-              <IconRefresh
-                className={cn('size-3.5', atualizandoThreads && 'animate-spin')}
-              />
-              Atualizar
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              className="h-8 gap-1.5"
-              onClick={() => setModalNovoAberto(true)}
-            >
-              <IconPlus className="size-3.5" />
-              Novo E-mail
-            </Button>
-          </div>
-        </div>
-
-        {/* Banner de reconexão em caso de GMAIL_REAUTH_NECESSARIA */}
-        {(reauthNecessaria || gmailExpirado) && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
-            <span className="inline-flex items-center gap-1.5">
-              <IconAlertTriangle className="size-4 shrink-0" />
-              Sua autorização Gmail (modo Testing · janela de 7 dias) expirou. Seu
-              rascunho foi preservado nesta sessão.
-            </span>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-7 text-xs gap-1"
-              onClick={lidarComReconectar}
-              disabled={iniciandoAuth}
-            >
-              {iniciandoAuth && <IconLoader2 className="size-3 animate-spin" />}
-              Reconectar Gmail
-            </Button>
-          </div>
-        )}
-
-        {/* Aviso discreto sobre modo Testing */}
-        {diasRestantesRefresh !== null && diasRestantesRefresh > 1 && (
-          <p className="text-[11px] text-muted-foreground mt-1">
-            Conexão OAuth (modo Testing): renovação recomendada em{' '}
-            <strong>{diasRestantesRefresh} dias</strong>.
-          </p>
-        )}
-      </CardHeader>
-
-      <CardContent className="space-y-3">
-        {/* Filtros */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[200px]">
-            <IconSearch className="size-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <Input
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  setPageToken(undefined);
-                  setBuscaAplicada(busca.trim());
-                }
-              }}
-              placeholder="Buscar nas conversas (pressione Enter)..."
-              className="h-8 pl-8 text-xs"
-            />
+    <div className="space-y-4">
+      {(precisaRenovar || alertaExpiracaoProxima) && (
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs">
+            <IconAlertTriangle className="size-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold text-foreground">
+                {precisaRenovar
+                  ? 'Autorização do Gmail expirada'
+                  : `Autorização do Gmail vence em ${diasRestantesRefresh} dia(s)`}
+              </p>
+              <p className="text-muted-foreground mt-0.5">
+                {precisaRenovar
+                  ? 'Seu rascunho está salvo. Renove a conexão com 1 clique para enviar.'
+                  : 'Renove agora para manter o envio direto funcionando sem interrupções.'}
+              </p>
+            </div>
           </div>
           <Button
             type="button"
-            variant={apenasNaoLidas ? 'default' : 'outline'}
             size="sm"
-            className="h-8 text-xs"
-            onClick={() => {
-              setPageToken(undefined);
-              setApenasNaoLidas((prev) => !prev);
-            }}
+            variant={precisaRenovar ? 'default' : 'outline'}
+            onClick={lidarComConectarGmail}
+            disabled={iniciandoAuth}
+            className="gap-1.5 shrink-0"
           >
-            Apenas não lidas
+            {iniciandoAuth ? (
+              <IconLoader2 className="size-3.5 animate-spin" />
+            ) : (
+              <IconPlugConnected className="size-3.5" />
+            )}
+            Renovar conexão
           </Button>
         </div>
+      )}
 
-        {/* Master-detail responsivo (38% lista / 62% visualizador) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Coluna Esquerda: Lista de Threads */}
-          <div className="lg:col-span-5 rounded-md border border-border overflow-hidden flex flex-col max-h-[560px]">
-            <div className="overflow-y-auto divide-y divide-border flex-1">
-              {carregandoThreads && threadsAcumuladas.length === 0 ? (
-                <div className="p-6 flex items-center justify-center gap-2 text-xs text-muted-foreground">
-                  <IconLoader2 className="size-4 animate-spin" />
-                  Carregando conversas...
-                </div>
-              ) : threadsAcumuladas.length === 0 ? (
-                <div className="p-6 text-center text-xs text-muted-foreground">
-                  Nenhuma conversa encontrada para {emailCliente}.
-                </div>
-              ) : (
-                threadsAcumuladas.map((thread) => {
-                  const selecionada = thread.id === threadSelecionadaId;
-                  return (
-                    <button
-                      key={thread.id}
-                      type="button"
-                      onClick={() => setThreadSelecionadaId(thread.id)}
-                      className={cn(
-                        'w-full text-left p-3 transition-colors hover:bg-muted/50 cursor-pointer space-y-1',
-                        selecionada && 'bg-primary/10 hover:bg-primary/15',
-                        thread.nao_lida && 'border-l-2 border-l-primary'
-                      )}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={cn(
-                            'text-xs truncate',
-                            thread.nao_lida
-                              ? 'font-semibold text-foreground'
-                              : 'font-medium text-muted-foreground'
-                          )}
-                        >
-                          {extrairNomeRemetente(thread.de)}
-                        </span>
-                        <span className="text-[10px] text-muted-foreground shrink-0">
-                          {formatarDataCurtaEmail(thread.data)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <p
-                          className={cn(
-                            'text-xs truncate',
-                            thread.nao_lida
-                              ? 'font-semibold text-foreground'
-                              : 'text-foreground'
-                          )}
-                        >
-                          {thread.assunto || '(Sem assunto)'}
-                        </p>
-                        {thread.tem_anexo && (
-                          <IconPaperclip className="size-3.5 text-muted-foreground shrink-0" />
-                        )}
-                      </div>
-                      {thread.snippet && (
-                        <p className="text-[11px] text-muted-foreground line-clamp-2">
-                          {thread.snippet}
-                        </p>
-                      )}
-                    </button>
-                  );
-                })
-              )}
-            </div>
+      {/* Compositor Direto no estilo Appiary */}
+      <CompositorGmailDireto
+        chaveRascunho={chaveRascunho}
+        contaRemetente={contaGmail}
+        paraInicial={emailCliente?.trim() || cliente?.email || ''}
+        nomeCliente={cliente?.nome}
+        templatesEmail={templates}
+        contextoInterpolacao={contextoInterpolacao}
+        contratosDisponiveis={contratosProjeto}
+        enviando={enviando}
+        aoEnviar={lidarComEnviar}
+      />
 
-            {respostaThreads?.next_page_token && (
-              <div className="p-2 border-t border-border bg-muted/20 text-center">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 text-xs w-full"
-                  onClick={() =>
-                    setPageToken(respostaThreads.next_page_token ?? undefined)
-                  }
-                  disabled={atualizandoThreads}
-                >
-                  Carregar mais
-                </Button>
-              </div>
-            )}
-          </div>
-
-          {/* Coluna Direita: Visualizador da Thread + Resposta Inline */}
-          <div className="lg:col-span-7 rounded-md border border-border p-4 space-y-4 min-h-[380px]">
-            {!threadSelecionadaId ? (
-              <div className="h-full flex flex-col items-center justify-center text-center py-12 text-muted-foreground gap-2">
-                <IconMailOpened className="size-8 opacity-50" />
-                <p className="text-sm font-medium text-foreground">
-                  Selecione uma conversa à esquerda
-                </p>
-                <p className="text-xs max-w-xs">
-                  Ou clique em &ldquo;Novo E-mail&rdquo; para iniciar uma conversa com{' '}
-                  {emailCliente}.
-                </p>
-              </div>
-            ) : carregandoDetalhe ? (
-              <div className="py-12 flex items-center justify-center gap-2 text-xs text-muted-foreground">
-                <IconLoader2 className="size-4 animate-spin" />
-                Carregando mensagens da thread...
-              </div>
-            ) : !detalheThread ? (
-              <div className="py-12 text-center text-xs text-muted-foreground">
-                Não foi possível carregar os detalhes desta thread.
-              </div>
+      {/* Histórico discreto apenas dos e-mails enviados por dentro do Appiary */}
+      {enviadosLocais.length > 0 && (
+        <div className="rounded-lg border border-border bg-card overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setHistoricoAberto((v) => !v)}
+            className="w-full px-4 py-3 flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <span className="inline-flex items-center gap-2">
+              <IconHistory className="size-4 text-primary" />
+              <span>
+                Enviados pelo Appiary ({enviadosLocais.length})
+              </span>
+            </span>
+            {historicoAberto ? (
+              <IconChevronUp className="size-4" />
             ) : (
-              <>
-                {/* Cabeçalho da Thread */}
-                <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-border">
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-semibold text-foreground break-words">
-                      {detalheThread.assunto || '(Sem assunto)'}
-                    </h3>
-                    <p className="text-[11px] text-muted-foreground">
-                      {detalheThread.mensagens.length}{' '}
-                      {detalheThread.mensagens.length === 1
-                        ? 'mensagem'
-                        : 'mensagens'}
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-7 text-xs gap-1"
-                    onClick={lidarComToggleLeitura}
-                    disabled={alterandoLeitura}
-                  >
-                    {detalheThread.nao_lida ? (
-                      <>
-                        <IconMailOpened className="size-3.5" />
-                        Marcar como lida
-                      </>
-                    ) : (
-                      <>
-                        <IconMail className="size-3.5" />
-                        Marcar como não lida
-                      </>
-                    )}
-                  </Button>
-                </div>
-
-                {/* Lista de Mensagens Colapsáveis */}
-                <div className="space-y-3">
-                  {detalheThread.mensagens.map((msg) => {
-                    const aberta = Boolean(mensagensExpandidas[msg.id]);
-                    return (
-                      <div
-                        key={msg.id}
-                        className="rounded-md border border-border/80 bg-muted/15 overflow-hidden"
-                      >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setMensagensExpandidas((prev) => ({
-                              ...prev,
-                              [msg.id]: !prev[msg.id],
-                            }))
-                          }
-                          className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-muted/40 transition-colors cursor-pointer"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-xs font-semibold text-foreground truncate">
-                              {extrairNomeRemetente(msg.de)}
-                            </p>
-                            <p className="text-[11px] text-muted-foreground truncate">
-                              Para: {msg.para}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-[11px] text-muted-foreground">
-                              {formatarDataCurtaEmail(msg.data)}
-                            </span>
-                            {aberta ? (
-                              <IconChevronUp className="size-3.5 text-muted-foreground" />
-                            ) : (
-                              <IconChevronDown className="size-3.5 text-muted-foreground" />
-                            )}
-                          </div>
-                        </button>
-
-                        {aberta && (
-                          <div className="px-3 pb-3 pt-1 space-y-3 border-t border-border/60">
-                            <LeitorEmailSeguro
-                              html={msg.corpo_html}
-                              textoAlternativo={msg.corpo_texto}
-                              titulo={`E-mail: ${msg.assunto || detalheThread.assunto}`}
-                            />
-
-                            {msg.anexos && msg.anexos.length > 0 && (
-                              <div className="space-y-1.5">
-                                <span className="text-[11px] font-medium text-muted-foreground block">
-                                  Anexos ({msg.anexos.length})
-                                </span>
-                                <div className="flex flex-wrap gap-1.5">
-                                  {msg.anexos.map((anexo) => (
-                                    <Button
-                                      key={anexo.attachmentId}
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      className="h-7 text-xs gap-1.5"
-                                      disabled={baixandoAnexo}
-                                      onClick={() =>
-                                        lidarComDownloadAnexo(msg.id, anexo)
-                                      }
-                                    >
-                                      <IconDownload className="size-3.5" />
-                                      <span className="max-w-[180px] truncate">
-                                        {anexo.filename}
-                                      </span>
-                                    </Button>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Compositor de Resposta Inline */}
-                <div className="pt-3 border-t border-border space-y-2">
-                  <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                    Responder na thread
-                  </h4>
-                  <CompositorEmail
-                    modo="resposta"
-                    chaveRascunho={chaveRascunhoResposta}
-                    templatesEmail={templates}
-                    contextoInterpolacao={contextoInterpolacao}
-                    contratosDisponiveis={contratosProjeto}
-                    enviando={enviandoResposta}
-                    aoEnviar={async (dados) => {
-                      try {
-                        await responderThread({
-                          corpo_html: dados.corpoHtml,
-                          cc: dados.cc,
-                          projeto_id: projetoId,
-                          cliente_id: clienteId,
-                          contrato_id: dados.contratoId,
-                          anexos: dados.anexos,
-                        });
-                        toast.success('Resposta enviada na thread.');
-                      } catch (err) {
-                        if (ehErroReauthGmail(err)) {
-                          setReauthNecessaria(true);
-                        }
-                        toast.error(
-                          err instanceof Error
-                            ? err.message
-                            : 'Não foi possível enviar a resposta.'
-                        );
-                        throw err;
-                      }
-                    }}
-                  />
-                </div>
-              </>
+              <IconChevronDown className="size-4" />
             )}
-          </div>
-        </div>
-      </CardContent>
+          </button>
 
-      {/* Modal Novo E-mail */}
-      <Dialog open={modalNovoAberto} onOpenChange={setModalNovoAberto}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <IconMail className="size-5 text-primary" />
-              Novo E-mail
-            </DialogTitle>
-            <DialogDescription>
-              Envie um e-mail pelo seu Gmail conectado com suporte a templates e anexo
-              do contrato em PDF.
-            </DialogDescription>
-          </DialogHeader>
-          <CompositorEmail
-            modo="novo"
-            chaveRascunho={chaveRascunhoNovo}
-            paraInicial={emailCliente}
-            templatesEmail={templates}
-            contextoInterpolacao={contextoInterpolacao}
-            contratosDisponiveis={contratosProjeto}
-            enviando={enviandoNovo}
-            aoCancelar={() => setModalNovoAberto(false)}
-            aoEnviar={async (dados) => {
-              try {
-                await enviarEmail({
-                  para: dados.para,
-                  cc: dados.cc,
-                  assunto: dados.assunto,
-                  corpo_html: dados.corpoHtml,
-                  projeto_id: projetoId,
-                  cliente_id: clienteId,
-                  contrato_id: dados.contratoId,
-                  anexos: dados.anexos,
-                });
-                toast.success('E-mail enviado com sucesso.');
-                setModalNovoAberto(false);
-              } catch (err) {
-                if (ehErroReauthGmail(err)) {
-                  setReauthNecessaria(true);
-                }
-                toast.error(
-                  err instanceof Error
-                    ? err.message
-                    : 'Não foi possível enviar o e-mail.'
-                );
-                throw err;
-              }
-            }}
-          />
-        </DialogContent>
-      </Dialog>
-    </Card>
+          {historicoAberto && (
+            <div className="border-t border-border divide-y divide-border">
+              {enviadosLocais.map((item) => (
+                <div
+                  key={item.id}
+                  className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <IconCheck className="size-3.5 text-emerald-500 shrink-0" />
+                    <span className="font-medium text-foreground truncate">
+                      {item.assunto}
+                    </span>
+                    <span className="text-muted-foreground truncate">
+                      → {item.para}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 text-[11px] text-muted-foreground shrink-0">
+                    {item.totalAnexos > 0 && (
+                      <span>{item.totalAnexos} anexo(s)</span>
+                    )}
+                    <span>{formatarDataEnvio(item.enviadoEm)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

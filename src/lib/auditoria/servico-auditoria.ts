@@ -45,121 +45,28 @@ export interface EntradaRegistrarLogFms
 
 export const CHAVE_STORAGE_LOGS = "sgdi-logs-auditoria-v1";
 
-// Base histórica inicial para auditoria e conformidade imediata
-const SEED_LOGS_HISTORICOS: LogAuditoria[] = [
-  {
-    id: "log-seed-1",
-    id_usuario: "user-system",
-    usuario_nome: "Augusto Altmayer",
-    usuario_email: "augusto@sgdi.gov.br",
-    acao: "CRIACAO",
-    entidade: "Demanda",
-    entidade_id: "42",
-    entidade_titulo: "Implementação da camada de segurança e controle de acesso",
-    detalhes: "Demanda criada com prioridade Alta na coluna A Fazer",
-    metadados: {
-      prioridade: "high",
-      coluna: "todo",
-      responsaveis: ["Augusto Altmayer"],
-    },
-    criado_em: new Date(Date.now() - 3600 * 1000 * 1.5).toISOString(),
-  },
-  {
-    id: "log-seed-2",
-    id_usuario: "user-ricardo",
-    usuario_nome: "Ricardo Drews",
-    usuario_email: "ricardo@sgdi.gov.br",
-    acao: "MOVIMENTACAO",
-    entidade: "Demanda",
-    entidade_id: "43",
-    entidade_titulo: "Ajuste na integração do webhook de sincronização",
-    detalhes: "Demanda movida de 'A Fazer' para 'Em Progresso'",
-    metadados: {
-      coluna_origem: "todo",
-      coluna_destino: "in-progress",
-    },
-    criado_em: new Date(Date.now() - 3600 * 1000 * 4.2).toISOString(),
-  },
-  {
-    id: "log-seed-3",
-    id_usuario: "user-luiz",
-    usuario_nome: "Luiz Appelt Weller",
-    usuario_email: "luiz@sgdi.gov.br",
-    acao: "STATUS",
-    entidade: "Demanda",
-    entidade_id: "44",
-    entidade_titulo: "Migração das rotinas de processamento assíncrono",
-    detalhes: "Demanda finalizada e movida para 'Concluído'",
-    metadados: {
-      coluna_origem: "in-progress",
-      coluna_destino: "done",
-      duracao_total_horas: 12,
-    },
-    criado_em: new Date(Date.now() - 3600 * 1000 * 8.7).toISOString(),
-  },
-  {
-    id: "log-seed-4",
-    id_usuario: "user-enio",
-    usuario_nome: "Enio Neto",
-    usuario_email: "enio@sgdi.gov.br",
-    acao: "CRONOMETRO",
-    entidade: "Cronômetro",
-    entidade_id: "46",
-    entidade_titulo: "Validação de endpoints da API de auditoria",
-    detalhes: "Cronômetro de execução iniciado",
-    metadados: {
-      acao_cronometro: "iniciar",
-    },
-    criado_em: new Date(Date.now() - 3600 * 1000 * 18.5).toISOString(),
-  },
-  {
-    id: "log-seed-5",
-    id_usuario: "user-ricardo",
-    usuario_nome: "Ricardo Drews",
-    usuario_email: "ricardo@sgdi.gov.br",
-    acao: "CRIACAO",
-    entidade: "Checklist",
-    entidade_id: "chk-12",
-    entidade_titulo: "Checklist de Homologação",
-    detalhes: "Item adicionado: 'Validar integridade dos registros de auditoria'",
-    metadados: {
-      cartao_id: "42",
-      item: "Validar integridade dos registros de auditoria",
-    },
-    criado_em: new Date(Date.now() - 3600 * 1000 * 25.1).toISOString(),
-  },
-  {
-    id: "log-seed-6",
-    id_usuario: "user-system",
-    usuario_nome: "Sistema",
-    usuario_email: "sistema@sgdi.gov.br",
-    acao: "ACESSO",
-    entidade: "Sistema",
-    entidade_id: null,
-    entidade_titulo: "Sessão de Usuário",
-    detalhes: "Autenticação de sessão realizada com sucesso",
-    metadados: {
-      tipo_autenticacao: "OAuth / Firebase",
-    },
-    criado_em: new Date(Date.now() - 3600 * 1000 * 32.0).toISOString(),
-  },
-];
-
 export function carregarLogsStorage(): LogAuditoria[] {
   try {
     const raw = localStorage.getItem(CHAVE_STORAGE_LOGS);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+      if (Array.isArray(parsed)) {
+        // Remove automaticamente registros mockados legados (log-seed-*) de sessões antigas
+        const reais = parsed.filter(
+          (item: LogAuditoria) =>
+            typeof item?.id === "string" && !item.id.startsWith("log-seed-")
+        );
+        if (reais.length !== parsed.length) {
+          salvarLogsStorage(reais);
+        }
+        return reais;
       }
     }
   } catch {
     /* fallback seguro */
   }
 
-  salvarLogsStorage(SEED_LOGS_HISTORICOS);
-  return SEED_LOGS_HISTORICOS;
+  return [];
 }
 
 export function salvarLogsStorage(logs: LogAuditoria[]): void {

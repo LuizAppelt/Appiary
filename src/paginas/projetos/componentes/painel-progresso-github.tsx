@@ -98,7 +98,13 @@ export function PainelProgressoGithub({
   projeto,
   cartoes,
 }: PainelProgressoGithubProps) {
-  const { data: status, isLoading: carregandoStatus } = useStatusIntegracoes();
+  const {
+    data: status,
+    isLoading: carregandoStatus,
+    isError: erroStatus,
+    error: detalheErroStatus,
+    refetch: recarregarStatus,
+  } = useStatusIntegracoes();
   const githubConectado = Boolean(status?.github?.conectado);
 
   const [buscaRepo, setBuscaRepo] = useState('');
@@ -328,6 +334,56 @@ export function PainelProgressoGithub({
         <CardContent className="py-8 flex items-center justify-center gap-2 text-sm text-muted-foreground">
           <IconLoader2 className="size-4 animate-spin" />
           Verificando conexão com o GitHub...
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (erroStatus) {
+    return (
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle className="text-base flex items-center gap-2">
+              <IconBrandGithub className="size-5 text-foreground" />
+              GitHub & Progresso
+            </CardTitle>
+            <Badge variant="outline">API indisponível</Badge>
+          </div>
+          <CardDescription>
+            Não foi possível consultar o status da integração na API local (`api_sgdi`).
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="rounded-lg border border-dashed border-border bg-muted/20 p-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-foreground">
+                {detalheErroStatus instanceof Error
+                  ? detalheErroStatus.message
+                  : 'Verifique se a api_sgdi está rodando e com Firebase Admin configurado.'}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Você também pode revisar suas credenciais em Configurações → Integrações.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void recarregarStatus()}
+                className="gap-1.5"
+              >
+                <IconRefresh className="size-4" />
+                Tentar novamente
+              </Button>
+              <Link to="/settings?aba=integracoes">
+                <Button size="sm" className="gap-1.5">
+                  <IconSettings className="size-4" />
+                  Configurações
+                </Button>
+              </Link>
+            </div>
+          </div>
         </CardContent>
       </Card>
     );

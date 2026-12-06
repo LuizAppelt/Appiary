@@ -55,11 +55,9 @@ describe('Módulo de Logs de Auditoria - Sistema SGDI', () => {
   });
 
   describe('Serviço de Registro e Histórico de Logs', () => {
-    it('deve carregar a base histórica inicial quando o storage estiver vazio', () => {
+    it('deve retornar lista vazia quando o storage estiver vazio (sem seeds legados)', () => {
       const logs = carregarLogsStorage();
-      expect(logs.length).toBeGreaterThan(0);
-      expect(logs.some((l) => l.acao === 'CRIACAO')).toBe(true);
-      expect(logs.some((l) => l.acao === 'MOVIMENTACAO')).toBe(true);
+      expect(logs).toEqual([]);
     });
 
     it('deve registrar um novo evento de auditoria e persistir no storage', async () => {

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { IconMenu2 } from '@tabler/icons-react';
 import { Button } from '@/componentes/base/botao';
+import { AppiaryIcon } from '@/componentes/base/brand-logo';
 import { SidebarNavegacao } from './sidebar-navegacao';
 import { ITENS_SIDEBAR_FMS } from './itens-navegacao';
 import './layout-app.css';
@@ -82,10 +83,8 @@ export function LayoutApp({ children }: { children?: ReactNode }) {
               to="/dashboard"
               className="flex items-center gap-2 text-sm font-semibold text-foreground truncate"
             >
-              <span className="fms-sidebar-logo" style={{ width: '1.625rem', height: '1.625rem', fontSize: '0.75rem' }}>
-                SF
-              </span>
-              <span className="truncate">{itemAtual?.label ?? 'SGDI Freela'}</span>
+              <AppiaryIcon size={24} />
+              <span className="truncate">{itemAtual?.label ?? 'Appiary'}</span>
             </Link>
           </div>
         </header>

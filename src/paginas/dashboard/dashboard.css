@@ -77,7 +77,7 @@
   padding: 0.875rem 1rem;
   border-radius: 6px;
   background-color: var(--color-card);
-  border: none !important;
+  border: 1px solid var(--color-border);
   box-shadow: none !important;
   transition: all 0.15s ease;
 }
@@ -145,11 +145,11 @@
 .sgdi-dashboard-container .border-dashed,
 .sgdi-dashboard-container [class*="border-border"],
 .sgdi-dashboard-container [class*="border-l-4"] {
-  border: none !important;
+  border: 1px solid var(--color-border);
 }
 
 .sgdi-dashboard-container [data-slot="card"] {
-  border: none !important;
+  border: 1px solid var(--color-border);
   box-shadow: none !important;
 }
 
@@ -157,7 +157,7 @@
 .sgdi-dashboard-container tr,
 .sgdi-dashboard-container td,
 .sgdi-dashboard-container th {
-  border: none !important;
+  border: 1px solid var(--color-border);
 }
 
 /* ── Divisões Claras entre Módulos Selecionados ── */

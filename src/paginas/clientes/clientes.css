@@ -6,7 +6,7 @@
   width: 100%;
   max-width: 80rem;
   margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
+  padding: 1.5rem 1.25rem 3rem;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
@@ -14,7 +14,7 @@
 
 @media (min-width: 640px) {
   .fms-page-container {
-    padding: 1.75rem 1.75rem 3.5rem;
+    padding: 2rem 2.25rem 4rem;
   }
 }
 

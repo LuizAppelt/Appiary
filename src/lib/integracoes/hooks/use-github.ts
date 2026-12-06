@@ -31,7 +31,7 @@ export function useStatusIntegracoes(habilitado = true) {
     queryFn: obterStatusIntegracoes,
     enabled: habilitado,
     staleTime: 60_000,
-    retry: 1,
+    retry: false,
   });
 }
 

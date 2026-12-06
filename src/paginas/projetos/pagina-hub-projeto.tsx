@@ -292,7 +292,7 @@ export default function PaginaHubProjeto() {
         </TabsContent>
 
         <TabsContent value="integracoes" className="pt-4">
-          <AbaIntegracoesProjeto />
+          <AbaIntegracoesProjeto projeto={projeto} cartoes={cartoesProjeto} />
         </TabsContent>
       </Tabs>
 
