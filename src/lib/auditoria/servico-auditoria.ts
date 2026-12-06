@@ -1,5 +1,18 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { supabase } from "@/integracoes/supabase/cliente";
+import {
+  addDoc,
+  collection,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  where,
+} from "firebase/firestore";
+import { auth, db, firebaseConfigurado } from "@/integracoes/firebase/cliente";
+import {
+  COLECOES_FIRESTORE,
+  normalizarIso,
+  type LogAuditoriaDoc,
+} from "@/integracoes/firebase/tipos";
 import type {
   LogAuditoria,
   EntradaRegistrarLog,
@@ -104,7 +117,7 @@ const SEED_LOGS_HISTORICOS: LogAuditoria[] = [
     entidade_titulo: "Sessão de Usuário",
     detalhes: "Autenticação de sessão realizada com sucesso",
     metadados: {
-      tipo_autenticacao: "OAuth / Supabase",
+      tipo_autenticacao: "OAuth / Firebase",
     },
     criado_em: new Date(Date.now() - 3600 * 1000 * 32.0).toISOString(),
   },
@@ -123,7 +136,6 @@ export function carregarLogsStorage(): LogAuditoria[] {
     /* fallback seguro */
   }
 
-  // Se vazio, salva a base histórica inicial
   salvarLogsStorage(SEED_LOGS_HISTORICOS);
   return SEED_LOGS_HISTORICOS;
 }
@@ -136,36 +148,55 @@ export function salvarLogsStorage(logs: LogAuditoria[]): void {
   }
 }
 
+function sanitizarValorFirestore(valor: unknown): unknown {
+  if (valor === undefined) return null;
+  if (valor === null || typeof valor !== "object") return valor;
+  if (Array.isArray(valor)) {
+    return valor.map((item) =>
+      item === undefined ? null : sanitizarValorFirestore(item)
+    );
+  }
+  const limpo: Record<string, unknown> = {};
+  for (const [chave, val] of Object.entries(valor as Record<string, unknown>)) {
+    if (val !== undefined) {
+      limpo[chave] = sanitizarValorFirestore(val);
+    }
+  }
+  return limpo;
+}
+
+export function sanitizarMetadadosFirestore(
+  metadados: Record<string, unknown> | null | undefined
+): Record<string, unknown> {
+  if (!metadados || typeof metadados !== "object") return {};
+  return sanitizarValorFirestore(metadados) as Record<string, unknown>;
+}
+
 export async function registrarLogAuditoria(
   entrada: EntradaRegistrarLog
 ): Promise<LogAuditoria> {
   const agoraIso = new Date().toISOString();
 
-  // Obter dados do usuário autenticado de forma robusta
-  let usuarioId = entrada.usuario?.id ?? null;
+  const usuarioAtual = auth?.currentUser ?? null;
+  let usuarioId = entrada.usuario?.id ?? usuarioAtual?.uid ?? null;
   let usuarioNome = entrada.usuario?.nome ?? null;
   let usuarioEmail = entrada.usuario?.email ?? null;
 
-  if (!usuarioNome || !usuarioEmail) {
-    try {
-      const { data: sessao } = await supabase.auth.getSession();
-      const user = sessao?.session?.user;
-      if (user) {
-        usuarioId = usuarioId ?? user.id;
-        usuarioEmail = usuarioEmail ?? user.email ?? null;
-        usuarioNome =
-          usuarioNome ??
-          (user.user_metadata as any)?.full_name ??
-          (user.user_metadata as any)?.name ??
-          user.email?.split("@")[0] ??
-          "Usuário";
-      }
-    } catch {
-      /* fallback se sessão não estiver pronta */
-    }
+  if ((!usuarioNome || !usuarioEmail) && usuarioAtual) {
+    usuarioId = usuarioId ?? usuarioAtual.uid;
+    usuarioEmail = usuarioEmail ?? usuarioAtual.email ?? null;
+    usuarioNome =
+      usuarioNome ??
+      usuarioAtual.displayName ??
+      usuarioAtual.email?.split("@")[0] ??
+      "Usuário";
   }
 
   const logId = `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+  const metadadosLimpos = entrada.metadados
+    ? sanitizarMetadadosFirestore(entrada.metadados)
+    : null;
 
   const novoLog: LogAuditoria = {
     id: logId,
@@ -177,39 +208,39 @@ export async function registrarLogAuditoria(
     entidade_id: entrada.entidade_id ? String(entrada.entidade_id) : null,
     entidade_titulo: entrada.entidade_titulo || null,
     detalhes: entrada.detalhes,
-    metadados: entrada.metadados || null,
+    metadados: metadadosLimpos,
     criado_em: agoraIso,
   };
 
   // Salvar no storage local primeiro para retorno e renderização instantânea
   const logsAtuais = carregarLogsStorage();
-  const logsAtualizados = [novoLog, ...logsAtuais].slice(0, 500); // mantém últimos 500 logs locais
+  const logsAtualizados = [novoLog, ...logsAtuais].slice(0, 500);
   salvarLogsStorage(logsAtualizados);
 
-  // Disparar evento para atualização reativa
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("sgdi-novo-log-auditoria", { detail: novoLog }));
   }
 
-  // Tentar persistir na tabela logs_auditoria do Supabase
-  try {
-    const payloadDb: any = {
-      id_usuario: usuarioId || undefined,
-      usuario_nome: novoLog.usuario_nome,
-      usuario_email: novoLog.usuario_email,
-      acao: novoLog.acao,
-      entidade: novoLog.entidade,
-      entidade_id: novoLog.entidade_id,
-      entidade_titulo: novoLog.entidade_titulo,
-      detalhes: novoLog.detalhes,
-      metadados: novoLog.metadados || {},
-      criado_em: agoraIso,
-    };
+  // Persistir na coleção append-only `logs_auditoria` do Cloud Firestore (sempre com id_usuario == uid)
+  if (firebaseConfigurado && db && usuarioAtual?.uid) {
+    try {
+      const payloadDb: Omit<LogAuditoriaDoc, "id"> = {
+        id_usuario: usuarioAtual.uid,
+        usuario_nome: novoLog.usuario_nome,
+        usuario_email: novoLog.usuario_email ?? null,
+        acao: novoLog.acao,
+        entidade: novoLog.entidade,
+        entidade_id: novoLog.entidade_id ?? null,
+        entidade_titulo: novoLog.entidade_titulo ?? null,
+        detalhes: novoLog.detalhes,
+        metadados: sanitizarMetadadosFirestore(novoLog.metadados),
+        criado_em: agoraIso,
+      };
 
-    await supabase.from("logs_auditoria").insert(payloadDb);
-  } catch (err) {
-    // Falha silenciosa no Supabase caso a migração ainda não tenha sido executada no banco
-    console.debug("Aviso de sincronização remota de log:", err);
+      await addDoc(collection(db, COLECOES_FIRESTORE.LOGS_AUDITORIA), payloadDb);
+    } catch (err) {
+      console.debug("Aviso de sincronização remota de log no Firestore:", err);
+    }
   }
 
   return novoLog;
@@ -220,31 +251,38 @@ export async function buscarLogsAuditoria(
 ): Promise<LogAuditoria[]> {
   let logs: LogAuditoria[] = [];
 
-  // 1. Tentar buscar da tabela remota do Supabase
-  try {
-    const { data, error } = await supabase
-      .from("logs_auditoria")
-      .select("*")
-      .order("criado_em", { ascending: false })
-      .limit(200);
-
-    if (!error && data && data.length > 0) {
-      logs = data.map((item: any) => ({
-        id: String(item.id),
-        id_usuario: item.id_usuario,
-        usuario_nome: item.usuario_nome,
-        usuario_email: item.usuario_email,
-        acao: item.acao as TipoAcaoAuditoria,
-        entidade: item.entidade as TipoEntidadeAuditoria,
-        entidade_id: item.entidade_id,
-        entidade_titulo: item.entidade_titulo,
-        detalhes: item.detalhes,
-        metadados: item.metadados,
-        criado_em: item.criado_em,
-      }));
+  // 1. Buscar da coleção remota do Cloud Firestore filtrada por id_usuario
+  const usuarioAtual = auth?.currentUser ?? null;
+  if (firebaseConfigurado && db && usuarioAtual?.uid) {
+    try {
+      const q = query(
+        collection(db, COLECOES_FIRESTORE.LOGS_AUDITORIA),
+        where("id_usuario", "==", usuarioAtual.uid),
+        orderBy("criado_em", "desc"),
+        limit(200)
+      );
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        logs = snap.docs.map((docSnap) => {
+          const item = docSnap.data() as LogAuditoriaDoc;
+          return {
+            id: docSnap.id,
+            id_usuario: item.id_usuario ?? usuarioAtual.uid,
+            usuario_nome: item.usuario_nome ?? "Usuário",
+            usuario_email: item.usuario_email ?? null,
+            acao: item.acao as TipoAcaoAuditoria,
+            entidade: item.entidade as TipoEntidadeAuditoria,
+            entidade_id: item.entidade_id ?? null,
+            entidade_titulo: item.entidade_titulo ?? null,
+            detalhes: item.detalhes ?? "",
+            metadados: item.metadados ?? null,
+            criado_em: normalizarIso(item.criado_em),
+          };
+        });
+      }
+    } catch {
+      /* fallback seguro para storage local */
     }
-  } catch {
-    /* fallback para storage local */
   }
 
   // 2. Se vazio ou offline, carrega do storage local
@@ -256,7 +294,6 @@ export async function buscarLogsAuditoria(
   if (!filtros) return logs;
 
   return logs.filter((log) => {
-    // Filtro por termo de busca
     if (filtros.termoBusca && filtros.termoBusca.trim() !== "") {
       const termo = filtros.termoBusca.toLowerCase().trim();
       const coincide =
@@ -270,12 +307,10 @@ export async function buscarLogsAuditoria(
       if (!coincide) return false;
     }
 
-    // Filtro por ação
     if (filtros.acao && filtros.acao !== "todas" && log.acao !== filtros.acao) {
       return false;
     }
 
-    // Filtro por entidade
     if (
       filtros.entidade &&
       filtros.entidade !== "todas" &&
@@ -284,14 +319,12 @@ export async function buscarLogsAuditoria(
       return false;
     }
 
-    // Filtro por usuário
     if (filtros.idUsuario && filtros.idUsuario !== "todos") {
       if (log.id_usuario !== filtros.idUsuario && log.usuario_nome !== filtros.idUsuario) {
         return false;
       }
     }
 
-    // Filtro por período
     if (filtros.periodo && filtros.periodo !== "todos") {
       const dataLog = new Date(log.criado_em).getTime();
       const agora = Date.now();

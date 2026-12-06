@@ -315,6 +315,10 @@ export interface ProvedorDadosApp {
     isPending: boolean;
   };
   useUpdateTheme(): { mutate: (theme: Theme) => void; isPending: boolean };
+  useUpdateColumnColors(): {
+    mutate: (coresColunas: Record<string, string>) => void;
+    isPending: boolean;
+  };
   useDeleteBoardData(): { mutate: () => void; isPending: boolean };
 
   // Auditoria e Logs

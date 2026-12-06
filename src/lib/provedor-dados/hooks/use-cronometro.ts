@@ -1,18 +1,23 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useQueryClient } from "@tanstack/react-query";
+import { doc, updateDoc } from "firebase/firestore";
 import { toast } from "sonner";
+import { db, firebaseConfigurado } from "@/integracoes/firebase/cliente";
+import { COLECOES_FIRESTORE } from "@/integracoes/firebase/tipos";
 import {
   configuracaoComplexidade,
   type RastreadorTempoTarefa,
   type RegistroPausaTempo,
 } from "@/tipos/quadro";
 import type { Complexity } from "../tipos";
-import { loadSupabaseMetadata, saveSupabaseMetadata } from "../storage-local";
-import { useAuth } from "@/lib/autenticacao/provedor-autenticacao";
-
+import { carregarMetadadosLocais, salvarMetadadosLocais } from "../storage-local";
+import {
+  obterNomeExibicaoFirebase,
+  useAuth,
+} from "@/lib/autenticacao/provedor-autenticacao";
 import {
   updateTrackerQueryCache,
   registrarConclusaoNoLog,
+  extrairUsuarioAuditoria,
 } from "../auxiliares";
 import { registrarLogAuditoria } from "@/lib/auditoria/servico-auditoria";
 
@@ -20,10 +25,11 @@ export function criarModuloCronometro() {
   return {
     useStartTaskTimer: () => {
       const queryClient = useQueryClient();
+      const { user } = useAuth();
       return {
         mutate: (cardId: string) => {
           const cId = String(cardId);
-          const metaMap = loadSupabaseMetadata();
+          const metaMap = carregarMetadadosLocais();
           const currentMeta = metaMap[cId] ?? {};
           const tracker = currentMeta.time_tracker ?? {
             em_execucao: false,
@@ -53,9 +59,8 @@ export function criarModuloCronometro() {
             ...currentMeta,
             time_tracker: updatedTracker,
           };
-          saveSupabaseMetadata(metaMap);
+          salvarMetadadosLocais(metaMap);
 
-          // Atualização otimista instantânea no cache do React Query
           updateTrackerQueryCache(queryClient, cId, updatedTracker);
 
           queryClient.invalidateQueries({ queryKey: ["cards"] });
@@ -63,12 +68,13 @@ export function criarModuloCronometro() {
           toast.success("Cronômetro iniciado");
 
           try {
-            registrarLogAuditoria({
+            void registrarLogAuditoria({
               acao: "CRONOMETRO",
               entidade: "Cronômetro",
               entidade_id: cId,
               detalhes: `Cronômetro iniciado para a demanda #${cId}`,
               metadados: { card_id: cId, operacao: "iniciar" },
+              usuario: extrairUsuarioAuditoria(user),
             });
           } catch {
             /* não-bloqueante */
@@ -97,7 +103,7 @@ export function criarModuloCronometro() {
           const cId = String(cardId ?? card_id ?? "");
           if (!cId) return;
 
-          const metaMap = loadSupabaseMetadata();
+          const metaMap = carregarMetadadosLocais();
           const currentMeta = metaMap[cId] ?? {};
           const tracker = currentMeta.time_tracker ?? {
             em_execucao: false,
@@ -115,12 +121,7 @@ export function criarModuloCronometro() {
             Math.floor((now.getTime() - new Date(started).getTime()) / 1000)
           );
           const reasonText = (motivo ?? reason ?? "Pausa").trim() || "Pausa";
-
-          const userName =
-            (user?.user_metadata as any)?.full_name ??
-            (user?.user_metadata as any)?.name ??
-            user?.email?.split("@")[0] ??
-            "Usuário";
+          const userName = obterNomeExibicaoFirebase(user);
 
           const newPause: RegistroPausaTempo = {
             id: `pause-${Date.now()}`,
@@ -132,7 +133,7 @@ export function criarModuloCronometro() {
             duration_seconds: 0,
             motivo: reasonText,
             reason: reasonText,
-            usuario_id: user?.id ?? null,
+            usuario_id: user?.uid ?? null,
             usuario_nome: userName,
             usuario_email: user?.email ?? null,
             user_name: userName,
@@ -160,9 +161,8 @@ export function criarModuloCronometro() {
             ...currentMeta,
             time_tracker: updatedTracker,
           };
-          saveSupabaseMetadata(metaMap);
+          salvarMetadadosLocais(metaMap);
 
-          // Atualização otimista instantânea no cache do React Query
           updateTrackerQueryCache(queryClient, cId, updatedTracker);
 
           queryClient.invalidateQueries({ queryKey: ["cards"] });
@@ -170,12 +170,13 @@ export function criarModuloCronometro() {
           toast.info("Cronômetro pausado");
 
           try {
-            registrarLogAuditoria({
+            void registrarLogAuditoria({
               acao: "CRONOMETRO",
               entidade: "Cronômetro",
               entidade_id: cId,
               detalhes: `Cronômetro pausado para a demanda #${cId}`,
-              metadados: { card_id: cId, operacao: "pausar", motivo: motivo || reason },
+              metadados: { card_id: cId, operacao: "pausar", motivo: reasonText },
+              usuario: extrairUsuarioAuditoria(user),
             });
           } catch {
             /* não-bloqueante */
@@ -190,7 +191,7 @@ export function criarModuloCronometro() {
       return {
         mutate: (cardId: string) => {
           const cId = String(cardId);
-          const metaMap = loadSupabaseMetadata();
+          const metaMap = carregarMetadadosLocais();
           const currentMeta = metaMap[cId] ?? {};
           const tracker = currentMeta.time_tracker ?? {
             em_execucao: false,
@@ -242,9 +243,8 @@ export function criarModuloCronometro() {
             ...currentMeta,
             time_tracker: updatedTracker,
           };
-          saveSupabaseMetadata(metaMap);
+          salvarMetadadosLocais(metaMap);
 
-          // Atualização otimista instantânea no cache do React Query
           updateTrackerQueryCache(queryClient, cId, updatedTracker);
 
           queryClient.invalidateQueries({ queryKey: ["cards"] });
@@ -260,7 +260,7 @@ export function criarModuloCronometro() {
       return {
         mutate: (cardId: string) => {
           const cId = String(cardId);
-          const metaMap = loadSupabaseMetadata();
+          const metaMap = carregarMetadadosLocais();
           const currentMeta = metaMap[cId] ?? {};
           const tracker = currentMeta.time_tracker ?? {
             em_execucao: false,
@@ -302,9 +302,8 @@ export function criarModuloCronometro() {
             ...currentMeta,
             time_tracker: updatedTracker,
           };
-          saveSupabaseMetadata(metaMap);
+          salvarMetadadosLocais(metaMap);
 
-          // Atualização otimista instantânea no cache do React Query
           updateTrackerQueryCache(queryClient, cId, updatedTracker);
 
           queryClient.invalidateQueries({ queryKey: ["cards"] });
@@ -342,13 +341,24 @@ export function criarModuloCronometro() {
         }) => {
           const cId = cardId ?? card_id ?? "";
           const compl = (complexidade ?? complexity ?? "medium") as Complexity;
-          const metaMap = loadSupabaseMetadata();
+          const metaMap = carregarMetadadosLocais();
           const currentMeta = metaMap[cId] ?? {};
           metaMap[cId] = {
             ...currentMeta,
             complexity: compl,
           };
-          saveSupabaseMetadata(metaMap);
+          salvarMetadadosLocais(metaMap);
+
+          // Persistência complementar no documento do cartão no Firestore
+          if (firebaseConfigurado && db && cId) {
+            void updateDoc(doc(db, COLECOES_FIRESTORE.CARTOES, cId), {
+              complexidade: compl,
+              atualizado_em: new Date().toISOString(),
+            }).catch((err) => {
+              console.warn("Aviso ao persistir complexidade no Firestore:", err);
+            });
+          }
+
           queryClient.invalidateQueries({ queryKey: ["cards"] });
           queryClient.invalidateQueries({ queryKey: ["card", cId] });
           toast.success(

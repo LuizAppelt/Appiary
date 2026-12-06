@@ -1,14 +1,39 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import {
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+} from 'firebase/auth';
 import { Button } from '@/componentes/ui/botao-ui';
 import { Input } from '@/componentes/ui/campo-texto';
 import { Label } from '@/componentes/ui/rotulo';
 import { IconLoader2 } from '@tabler/icons-react';
-import { supabase } from '@/integracoes/supabase/cliente';
+import { auth, firebaseConfigurado } from '@/integracoes/firebase/cliente';
+import { sincronizarPerfilUsuarioFirestore } from '@/lib/autenticacao/provedor-autenticacao';
 import './formulario-login.css';
 
 interface PropsFormularioLogin {
   aoAlternarAba: () => void;
+}
+
+function traduzirErroLoginFirebase(err: unknown): string {
+  const codigo = (err as { code?: string })?.code ?? '';
+  switch (codigo) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'E-mail ou senha incorretos, ou usuário ainda não cadastrado.';
+    case 'auth/invalid-email':
+      return 'Formato de e-mail inválido.';
+    case 'auth/user-disabled':
+      return 'Esta conta está desativada. Contate o suporte.';
+    case 'auth/too-many-requests':
+      return 'Muitas tentativas seguidas. Aguarde alguns minutos e tente novamente.';
+    case 'auth/network-request-failed':
+      return 'Falha de conexão com o servidor de autenticação.';
+    default:
+      return (err as { message?: string })?.message || 'Não foi possível concluir o login.';
+  }
 }
 
 export function FormularioLogin({ aoAlternarAba }: PropsFormularioLogin) {
@@ -17,59 +42,59 @@ export function FormularioLogin({ aoAlternarAba }: PropsFormularioLogin) {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState<string | null>(null);
+  const [avisoRecuperacao, setAvisoRecuperacao] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [enviandoReset, setEnviandoReset] = useState(false);
 
   const rotaOrigem = (location.state as { from?: { pathname: string } })?.from?.pathname ?? '/board';
 
   const enviarFormulario = async (e: FormEvent) => {
     e.preventDefault();
     setErro(null);
-    setEnviando(true);
+    setAvisoRecuperacao(null);
 
-    const { data, error: erroAuth } = await supabase.auth.signInWithPassword({
-      email,
-      password: senha,
-    });
-
-    if (erroAuth) {
-      if (erroAuth.message.includes('Invalid login credentials')) {
-        setErro('E-mail ou senha incorretos, ou usuário ainda não cadastrado.');
-      } else if (erroAuth.message.includes('Email not confirmed')) {
-        setErro('E-mail ainda não confirmado. Verifique sua caixa de entrada.');
-      } else {
-        setErro(erroAuth.message);
-      }
-      setEnviando(false);
+    if (!firebaseConfigurado || !auth) {
+      setErro('Firebase não configurado. Verifique as variáveis VITE_FIREBASE_* no arquivo .env.');
       return;
     }
 
-    if (data?.user) {
-      const meta = (data.user.user_metadata ?? {}) as Record<string, unknown>;
-      const nomeCompleto =
-        (meta.full_name as string | undefined) ??
-        (meta.name as string | undefined) ??
-        email.split('@')[0];
-      const iniciais = nomeCompleto.slice(0, 2).toUpperCase() || 'U';
+    setEnviando(true);
+    try {
+      const credencial = await signInWithEmailAndPassword(auth, email.trim(), senha);
+      await sincronizarPerfilUsuarioFirestore(credencial.user);
+      navigate(rotaOrigem, { replace: true });
+    } catch (err) {
+      setErro(traduzirErroLoginFirebase(err));
+      setEnviando(false);
+    }
+  };
 
-      try {
-        await supabase.from('usuarios').upsert(
-          {
-            id_usuario: data.user.id,
-            nome_completo: nomeCompleto,
-            iniciais,
-            email: email.trim().toLowerCase(),
-            funcao: 'Membro',
-            status: 'active',
-            tema: 'dark',
-          },
-          { onConflict: 'email' }
-        );
-      } catch (err) {
-        console.warn('Aviso ao sincronizar usuário no login:', err);
-      }
+  const solicitarRedefinicaoSenha = async () => {
+    setErro(null);
+    setAvisoRecuperacao(null);
+
+    const emailLimpo = email.trim();
+    if (!emailLimpo) {
+      setErro('Informe seu e-mail acima para receber o link de redefinição de senha.');
+      return;
     }
 
-    navigate(rotaOrigem, { replace: true });
+    if (!firebaseConfigurado || !auth) {
+      setErro('Firebase não configurado. Verifique as variáveis VITE_FIREBASE_* no arquivo .env.');
+      return;
+    }
+
+    setEnviandoReset(true);
+    try {
+      await sendPasswordResetEmail(auth, emailLimpo);
+      setAvisoRecuperacao(
+        'Se este e-mail estiver cadastrado, enviamos um link de redefinição de senha.'
+      );
+    } catch (err) {
+      setErro(traduzirErroLoginFirebase(err));
+    } finally {
+      setEnviandoReset(false);
+    }
   };
 
   return (
@@ -86,7 +111,17 @@ export function FormularioLogin({ aoAlternarAba }: PropsFormularioLogin) {
         />
       </div>
       <div className="sgdi-campo-grupo">
-        <Label htmlFor="signin-password">Senha</Label>
+        <div className="flex items-center justify-between">
+          <Label htmlFor="signin-password">Senha</Label>
+          <button
+            type="button"
+            className="sgdi-botao-link text-xs"
+            onClick={solicitarRedefinicaoSenha}
+            disabled={enviandoReset || enviando}
+          >
+            {enviandoReset ? 'Enviando…' : 'Esqueci minha senha'}
+          </button>
+        </div>
         <Input
           id="signin-password"
           type="password"
@@ -98,6 +133,9 @@ export function FormularioLogin({ aoAlternarAba }: PropsFormularioLogin) {
       </div>
       {erro && (
         <p className="sgdi-erro-form">{erro}</p>
+      )}
+      {avisoRecuperacao && (
+        <p className="text-xs text-emerald-600 dark:text-emerald-400">{avisoRecuperacao}</p>
       )}
       <Button type="submit" disabled={enviando}>
         {enviando ? (

@@ -1,19 +1,33 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integracoes/supabase/cliente";
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  query,
+  updateDoc,
+  where,
+  type DocumentReference,
+} from "firebase/firestore";
+import { db, firebaseConfigurado } from "@/integracoes/firebase/cliente";
+import {
+  COLECOES_FIRESTORE,
+  type ChecklistDoc,
+  type ItemChecklistDoc,
+} from "@/integracoes/firebase/tipos";
 import { useAuth } from "@/lib/autenticacao/provedor-autenticacao";
 import { toast } from "sonner";
 import type { Checklist, ChecklistItem, Prioridade } from "../tipos";
-import { loadSupabaseChecklists, saveSupabaseChecklists } from "../storage-local";
+import {
+  carregarChecklistsLocais,
+  salvarChecklistsLocais,
+} from "../storage-local";
+import { excluirDocumentosEmLote } from "../auxiliares";
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function parseParamId(id: string | number | null | undefined): string | number | null {
-  if (id === null || id === undefined || id === "") return null;
-  const str = String(id).trim();
-  if (UUID_REGEX.test(str)) return str;
-  if (/^\d+$/.test(str)) return Number(str);
-  return str;
+function ehIdTemporario(id: string): boolean {
+  return !id || id.startsWith("chk-") || id.startsWith("item-");
 }
 
 /**
@@ -25,7 +39,6 @@ function updateQueryCache(
   cardId: string,
   updater: (lists: Checklist[]) => Checklist[]
 ) {
-  // Atualiza cache do cartão detalhado: ["card", cardId]
   queryClient.setQueryData(["card", cardId], (oldCard: any) => {
     if (!oldCard) return oldCard;
     const oldLists: Checklist[] = oldCard.listas_verificacao ?? oldCard.checklists ?? [];
@@ -37,8 +50,7 @@ function updateQueryCache(
     };
   });
 
-  // Atualiza cache da listagem do quadro: ["cards"]
-  queryClient.setQueryData(["cards"], (oldCards: any[]) => {
+  queryClient.setQueriesData({ queryKey: ["cards"] }, (oldCards: any) => {
     if (!Array.isArray(oldCards)) return oldCards;
     return oldCards.map((c) => {
       if (String(c.id) !== String(cardId)) return c;
@@ -67,6 +79,8 @@ export function criarModuloChecklists() {
           titulo,
           prioridade,
           priority,
+          itensIniciais,
+          initialItems,
         }: {
           cardId?: string;
           card_id?: string;
@@ -74,6 +88,8 @@ export function criarModuloChecklists() {
           titulo?: string;
           prioridade?: Prioridade;
           priority?: Prioridade;
+          itensIniciais?: string[];
+          initialItems?: string[];
         }) => {
           const cId = cardId ?? card_id ?? "";
           if (!cId) {
@@ -83,8 +99,11 @@ export function criarModuloChecklists() {
 
           const t = (titulo ?? title ?? "Checklist").trim() || "Checklist";
           const prio: Prioridade = prioridade ?? priority ?? "medium";
+          const listaInicial = (itensIniciais ?? initialItems ?? [])
+            .map((s) => s.trim())
+            .filter(Boolean);
 
-          const chkMap = loadSupabaseChecklists();
+          const chkMap = carregarChecklistsLocais();
           const current = chkMap[cId] ?? [];
           if (current.length >= 5) {
             toast.error("Limite máximo de 5 checklists por cartão atingido.");
@@ -92,53 +111,110 @@ export function criarModuloChecklists() {
           }
 
           const tempId = `chk-${Date.now()}`;
+          const itensTemp: ChecklistItem[] = listaInicial.map((texto, idx) => ({
+            id: `item-${Date.now()}-${idx}`,
+            titulo: texto,
+            esta_concluido: false,
+            posicao: idx,
+            title: texto,
+            is_completed: false,
+            position: idx,
+          }));
+
           const newChecklist: Checklist = {
             id: tempId,
             id_cartao: cId,
             titulo: t,
+            prioridade: prio,
             posicao: current.length,
-            itens: [],
+            itens: itensTemp,
+            card_id: cId,
+            title: t,
+            priority: prio,
+            position: current.length,
+            items: itensTemp,
           };
 
-          // 1. ATUALIZAÇÃO VISUAL INSTANTÂNEA NO FRONTEND (0ms)
+          // 1. Atualização visual instantânea no frontend
           updateQueryCache(queryClient, cId, (lists) => [...lists, newChecklist]);
-
-          // Salva no storage local
           chkMap[cId] = [...current, newChecklist];
-          saveSupabaseChecklists(chkMap);
+          salvarChecklistsLocais(chkMap);
 
           toast.success("Checklist criado com sucesso!");
 
-          // 2. Persistência em background no Supabase
-          try {
-            const cardIdQuery = parseParamId(cId);
-            const { data: dbChk, error: dbErr } = await supabase
-              .from("checklists")
-              .insert({
-                id_cartao: cardIdQuery as any,
-                id_usuario: user?.id,
+          // 2. Persistência no Cloud Firestore
+          if (firebaseConfigurado && db && user?.uid) {
+            try {
+              const nowIso = new Date().toISOString();
+              const payloadChecklist: Omit<ChecklistDoc, "id"> = {
+                id_usuario: user.uid,
+                id_cartao: cId,
                 titulo: t,
+                prioridade: prio,
                 posicao: current.length,
-              })
-              .select()
-              .single();
+                criado_em: nowIso,
+              };
+              const docRef = await addDoc(
+                collection(db, COLECOES_FIRESTORE.CHECKLISTS),
+                payloadChecklist
+              );
+              const realChkId = docRef.id;
 
-            if (!dbErr && dbChk) {
-              const realChkId = String(dbChk.id);
-              newChecklist.id = realChkId;
+              const itensPersistidos: ChecklistItem[] = [];
+              for (let idx = 0; idx < listaInicial.length; idx++) {
+                const texto = listaInicial[idx];
+                const payloadItem: Omit<ItemChecklistDoc, "id"> = {
+                  id_usuario: user.uid,
+                  id_cartao: cId,
+                  id_checklist: realChkId,
+                  titulo: texto,
+                  esta_concluido: false,
+                  posicao: idx,
+                  criado_em: nowIso,
+                };
+                const itemRef = await addDoc(
+                  collection(db, COLECOES_FIRESTORE.ITENS_CHECKLIST),
+                  payloadItem
+                );
+                itensPersistidos.push({
+                  id: itemRef.id,
+                  titulo: texto,
+                  esta_concluido: false,
+                  posicao: idx,
+                  title: texto,
+                  is_completed: false,
+                  position: idx,
+                });
+              }
 
-              // Atualiza o ID persistido no cache em memória e no storage
               updateQueryCache(queryClient, cId, (lists) =>
-                lists.map((c) => (c.id === tempId ? { ...c, id: realChkId } : c))
+                lists.map((c) =>
+                  c.id === tempId
+                    ? {
+                        ...c,
+                        id: realChkId,
+                        itens: itensPersistidos.length > 0 ? itensPersistidos : c.itens,
+                        items: itensPersistidos.length > 0 ? itensPersistidos : c.items,
+                      }
+                    : c
+                )
               );
 
-              chkMap[cId] = (chkMap[cId] ?? []).map((c) =>
-                c.id === tempId ? { ...c, id: realChkId } : c
+              const latestMap = carregarChecklistsLocais();
+              latestMap[cId] = (latestMap[cId] ?? []).map((c) =>
+                c.id === tempId
+                  ? {
+                      ...c,
+                      id: realChkId,
+                      itens: itensPersistidos.length > 0 ? itensPersistidos : c.itens,
+                      items: itensPersistidos.length > 0 ? itensPersistidos : c.items,
+                    }
+                  : c
               );
-              saveSupabaseChecklists(chkMap);
+              salvarChecklistsLocais(latestMap);
+            } catch (e) {
+              console.warn("Checklist mantido no cache local:", e);
             }
-          } catch (e) {
-            console.warn("Checklist mantido no cache local:", e);
           }
         },
         isPending: false,
@@ -172,7 +248,6 @@ export function criarModuloChecklists() {
           const trimmed = (titulo ?? title ?? "").trim();
           const prio = prioridade ?? priority;
 
-          // 1. ATUALIZAÇÃO VISUAL INSTANTÂNEA NO FRONTEND (0ms)
           updateQueryCache(queryClient, cId, (lists) =>
             lists.map((chk) => {
               if (chk.id !== chkId) return chk;
@@ -184,8 +259,7 @@ export function criarModuloChecklists() {
             })
           );
 
-          // Salva no storage local
-          const chkMap = loadSupabaseChecklists();
+          const chkMap = carregarChecklistsLocais();
           const current = chkMap[cId] ?? [];
           chkMap[cId] = current.map((chk) => {
             if (chk.id !== chkId) return chk;
@@ -195,23 +269,20 @@ export function criarModuloChecklists() {
               ...(prio ? { prioridade: prio, priority: prio } : {}),
             };
           });
-          saveSupabaseChecklists(chkMap);
+          salvarChecklistsLocais(chkMap);
 
-          // 2. Persistência em background no Supabase
-          try {
-            const chkIdQuery = parseParamId(chkId);
-            const patch: Record<string, any> = {};
-            if (trimmed) patch.titulo = trimmed;
-            if (prio) patch.prioridade = prio;
+          if (firebaseConfigurado && db && !ehIdTemporario(chkId)) {
+            try {
+              const patch: Record<string, any> = {};
+              if (trimmed) patch.titulo = trimmed;
+              if (prio) patch.prioridade = prio;
 
-            if (Object.keys(patch).length > 0 && chkIdQuery) {
-              await supabase
-                .from("checklists")
-                .update(patch)
-                .eq("id", chkIdQuery as any);
+              if (Object.keys(patch).length > 0) {
+                await updateDoc(doc(db, COLECOES_FIRESTORE.CHECKLISTS, chkId), patch);
+              }
+            } catch (e) {
+              console.warn("Aviso ao atualizar checklist no Firestore:", e);
             }
-          } catch (e) {
-            console.warn("Aviso ao atualizar checklist no Supabase:", e);
           }
         },
         isPending: false,
@@ -220,6 +291,7 @@ export function criarModuloChecklists() {
 
     useDeleteChecklist: () => {
       const queryClient = useQueryClient();
+      const { user } = useAuth();
       return {
         mutate: async ({
           cardId,
@@ -235,30 +307,34 @@ export function criarModuloChecklists() {
           const cId = cardId ?? card_id ?? "";
           const chkId = checklistId ?? checklist_id ?? "";
 
-          // 1. ATUALIZAÇÃO VISUAL INSTANTÂNEA NO FRONTEND (0ms)
           updateQueryCache(queryClient, cId, (lists) =>
             lists.filter((chk) => chk.id !== chkId)
           );
 
-          // Salva no storage local
-          const chkMap = loadSupabaseChecklists();
+          const chkMap = carregarChecklistsLocais();
           const current = chkMap[cId] ?? [];
           chkMap[cId] = current.filter((chk) => chk.id !== chkId);
-          saveSupabaseChecklists(chkMap);
+          salvarChecklistsLocais(chkMap);
 
           toast.success("Checklist excluído com sucesso!");
 
-          // 2. Persistência em background no Supabase
-          try {
-            const chkIdQuery = parseParamId(chkId);
-            if (chkIdQuery) {
-              await supabase
-                .from("checklists")
-                .delete()
-                .eq("id", chkIdQuery as any);
+          if (firebaseConfigurado && db && user?.uid && !ehIdTemporario(chkId)) {
+            try {
+              const itensSnap = await getDocs(
+                query(
+                  collection(db, COLECOES_FIRESTORE.ITENS_CHECKLIST),
+                  where("id_usuario", "==", user.uid),
+                  where("id_checklist", "==", chkId)
+                )
+              );
+              const refs: DocumentReference[] = [
+                ...itensSnap.docs.map((d) => d.ref),
+                doc(db, COLECOES_FIRESTORE.CHECKLISTS, chkId),
+              ];
+              await excluirDocumentosEmLote(db, refs);
+            } catch (e) {
+              console.warn("Aviso ao excluir checklist no Firestore:", e);
             }
-          } catch (e) {
-            console.warn("Aviso ao excluir checklist no Supabase:", e);
           }
         },
         isPending: false,
@@ -267,6 +343,7 @@ export function criarModuloChecklists() {
 
     useCreateChecklistItem: () => {
       const queryClient = useQueryClient();
+      const { user } = useAuth();
       return {
         mutate: async ({
           cardId,
@@ -289,87 +366,87 @@ export function criarModuloChecklists() {
           if (!trimmed) return;
 
           const tempItemId = `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-          const chkMap = loadSupabaseChecklists();
+          const chkMap = carregarChecklistsLocais();
           const current = chkMap[cId] ?? [];
           let itemIndex = 0;
 
           const newItem: ChecklistItem = {
             id: tempItemId,
-            id_checklist: chkId,
             titulo: trimmed,
             esta_concluido: false,
             posicao: itemIndex,
+            title: trimmed,
+            is_completed: false,
+            position: itemIndex,
           };
 
-          // 1. ATUALIZAÇÃO VISUAL INSTANTÂNEA NO FRONTEND (0ms)
           updateQueryCache(queryClient, cId, (lists) =>
             lists.map((chk) => {
               if (chk.id !== chkId) return chk;
               const existingItems = chk.itens ?? chk.items ?? [];
               itemIndex = existingItems.length;
               newItem.posicao = itemIndex;
+              newItem.position = itemIndex;
+              const updatedItems = [...existingItems, newItem];
               return {
                 ...chk,
-                itens: [...existingItems, newItem],
+                itens: updatedItems,
+                items: updatedItems,
               };
             })
           );
 
-          // Salva no storage local
           chkMap[cId] = current.map((chk) => {
             if (chk.id !== chkId) return chk;
             const existingItems = chk.itens ?? chk.items ?? [];
+            const updatedItems = [...existingItems, newItem];
             return {
               ...chk,
-              itens: [...existingItems, newItem],
+              itens: updatedItems,
+              items: updatedItems,
             };
           });
-          saveSupabaseChecklists(chkMap);
+          salvarChecklistsLocais(chkMap);
 
-          // 2. Persistência em background no Supabase
-          try {
-            const chkIdQuery = parseParamId(chkId);
-            if (chkIdQuery) {
-              const { data: dbItem } = await supabase
-                .from("itens_checklist")
-                .insert({
-                  id_checklist: chkIdQuery as any,
-                  titulo: trimmed,
-                  esta_concluido: false,
-                  posicao: itemIndex,
-                })
-                .select()
-                .single();
+          if (firebaseConfigurado && db && user?.uid && !ehIdTemporario(chkId)) {
+            try {
+              const payload: Omit<ItemChecklistDoc, "id"> = {
+                id_usuario: user.uid,
+                id_cartao: cId.trim() ? cId.trim() : null,
+                id_checklist: chkId,
+                titulo: trimmed,
+                esta_concluido: false,
+                posicao: itemIndex,
+                criado_em: new Date().toISOString(),
+              };
+              const docRef = await addDoc(
+                collection(db, COLECOES_FIRESTORE.ITENS_CHECKLIST),
+                payload
+              );
+              const realId = docRef.id;
 
-              if (dbItem) {
-                const realId = String(dbItem.id);
-                // Atualiza o ID do item no cache e storage
-                updateQueryCache(queryClient, cId, (lists) =>
-                  lists.map((chk) => {
-                    if (chk.id !== chkId) return chk;
-                    return {
-                      ...chk,
-                      itens: (chk.itens ?? []).map((it) =>
-                        it.id === tempItemId ? { ...it, id: realId } : it
-                      ),
-                    };
-                  })
-                );
-
-                chkMap[cId] = (chkMap[cId] ?? []).map((chk) => {
+              updateQueryCache(queryClient, cId, (lists) =>
+                lists.map((chk) => {
                   if (chk.id !== chkId) return chk;
-                  return {
-                    ...chk,
-                    itens: (chk.itens ?? []).map((it) =>
-                      it.id === tempItemId ? { ...it, id: realId } : it
-                    ),
-                  };
-                });
-                saveSupabaseChecklists(chkMap);
-              }
+                  const updatedItems = (chk.itens ?? []).map((it) =>
+                    it.id === tempItemId ? { ...it, id: realId } : it
+                  );
+                  return { ...chk, itens: updatedItems, items: updatedItems };
+                })
+              );
+
+              const latestMap = carregarChecklistsLocais();
+              latestMap[cId] = (latestMap[cId] ?? []).map((chk) => {
+                if (chk.id !== chkId) return chk;
+                const updatedItems = (chk.itens ?? []).map((it) =>
+                  it.id === tempItemId ? { ...it, id: realId } : it
+                );
+                return { ...chk, itens: updatedItems, items: updatedItems };
+              });
+              salvarChecklistsLocais(latestMap);
+            } catch (e) {
+              console.warn("Aviso ao inserir item de checklist no Firestore:", e);
             }
-          } catch (e) {
-            console.warn("Aviso ao inserir item de checklist no Supabase:", e);
           }
         },
         isPending: false,
@@ -404,46 +481,37 @@ export function criarModuloChecklists() {
           const trimmed = (titulo ?? title ?? "").trim();
           if (!trimmed) return;
 
-          // 1. ATUALIZAÇÃO VISUAL INSTANTÂNEA NO FRONTEND (0ms)
           updateQueryCache(queryClient, cId, (lists) =>
             lists.map((chk) => {
               if (chk.id !== chkId) return chk;
               const existingItems = chk.itens ?? chk.items ?? [];
-              return {
-                ...chk,
-                itens: existingItems.map((item) =>
-                  item.id === itId ? { ...item, titulo: trimmed } : item
-                ),
-              };
+              const updatedItems = existingItems.map((item) =>
+                item.id === itId ? { ...item, titulo: trimmed, title: trimmed } : item
+              );
+              return { ...chk, itens: updatedItems, items: updatedItems };
             })
           );
 
-          // Salva no storage local
-          const chkMap = loadSupabaseChecklists();
+          const chkMap = carregarChecklistsLocais();
           const current = chkMap[cId] ?? [];
           chkMap[cId] = current.map((chk) => {
             if (chk.id !== chkId) return chk;
             const existingItems = chk.itens ?? chk.items ?? [];
-            return {
-              ...chk,
-              itens: existingItems.map((item) =>
-                item.id === itId ? { ...item, titulo: trimmed } : item
-              ),
-            };
+            const updatedItems = existingItems.map((item) =>
+              item.id === itId ? { ...item, titulo: trimmed, title: trimmed } : item
+            );
+            return { ...chk, itens: updatedItems, items: updatedItems };
           });
-          saveSupabaseChecklists(chkMap);
+          salvarChecklistsLocais(chkMap);
 
-          // 2. Persistência em background no Supabase
-          try {
-            const itemIdQuery = parseParamId(itId);
-            if (itemIdQuery) {
-              await supabase
-                .from("itens_checklist")
-                .update({ titulo: trimmed })
-                .eq("id", itemIdQuery as any);
+          if (firebaseConfigurado && db && !ehIdTemporario(itId)) {
+            try {
+              await updateDoc(doc(db, COLECOES_FIRESTORE.ITENS_CHECKLIST, itId), {
+                titulo: trimmed,
+              });
+            } catch (e) {
+              console.warn("Aviso ao atualizar item de checklist no Firestore:", e);
             }
-          } catch (e) {
-            console.warn("Aviso ao atualizar item de checklist no Supabase:", e);
           }
         },
         isPending: false,
@@ -472,42 +540,31 @@ export function criarModuloChecklists() {
           const chkId = checklistId ?? checklist_id ?? "";
           const itId = itemId ?? item_id ?? "";
 
-          // 1. ATUALIZAÇÃO VISUAL INSTANTÂNEA NO FRONTEND (0ms)
           updateQueryCache(queryClient, cId, (lists) =>
             lists.map((chk) => {
               if (chk.id !== chkId) return chk;
               const existingItems = chk.itens ?? chk.items ?? [];
-              return {
-                ...chk,
-                itens: existingItems.filter((item) => item.id !== itId),
-              };
+              const updatedItems = existingItems.filter((item) => item.id !== itId);
+              return { ...chk, itens: updatedItems, items: updatedItems };
             })
           );
 
-          // Salva no storage local
-          const chkMap = loadSupabaseChecklists();
+          const chkMap = carregarChecklistsLocais();
           const current = chkMap[cId] ?? [];
           chkMap[cId] = current.map((chk) => {
             if (chk.id !== chkId) return chk;
             const existingItems = chk.itens ?? chk.items ?? [];
-            return {
-              ...chk,
-              itens: existingItems.filter((item) => item.id !== itId),
-            };
+            const updatedItems = existingItems.filter((item) => item.id !== itId);
+            return { ...chk, itens: updatedItems, items: updatedItems };
           });
-          saveSupabaseChecklists(chkMap);
+          salvarChecklistsLocais(chkMap);
 
-          // 2. Persistência em background no Supabase
-          try {
-            const itemIdQuery = parseParamId(itId);
-            if (itemIdQuery) {
-              await supabase
-                .from("itens_checklist")
-                .delete()
-                .eq("id", itemIdQuery as any);
+          if (firebaseConfigurado && db && !ehIdTemporario(itId)) {
+            try {
+              await deleteDoc(doc(db, COLECOES_FIRESTORE.ITENS_CHECKLIST, itId));
+            } catch (e) {
+              console.warn("Aviso ao excluir item de checklist no Firestore:", e);
             }
-          } catch (e) {
-            console.warn("Aviso ao excluir item de checklist no Supabase:", e);
           }
         },
         isPending: false,
@@ -538,56 +595,48 @@ export function criarModuloChecklists() {
 
           let nextVal = false;
 
-          // 1. ATUALIZAÇÃO VISUAL INSTANTÂNEA NO FRONTEND (0ms)
-          // Isso recalcula a barra de progresso e o status no mesmo frame do clique!
           updateQueryCache(queryClient, cId, (lists) =>
             lists.map((chk) => {
               if (chk.id !== chkId) return chk;
               const existingItems = chk.itens ?? chk.items ?? [];
-              return {
-                ...chk,
-                itens: existingItems.map((item) => {
-                  if (item.id !== itId) return item;
-                  nextVal = !(item.esta_concluido ?? item.is_completed);
-                  return {
-                    ...item,
-                    esta_concluido: nextVal,
-                  };
-                }),
-              };
+              const updatedItems = existingItems.map((item) => {
+                if (item.id !== itId) return item;
+                nextVal = !(item.esta_concluido ?? item.is_completed);
+                return {
+                  ...item,
+                  esta_concluido: nextVal,
+                  is_completed: nextVal,
+                };
+              });
+              return { ...chk, itens: updatedItems, items: updatedItems };
             })
           );
 
-          // Salva no storage local
-          const chkMap = loadSupabaseChecklists();
+          const chkMap = carregarChecklistsLocais();
           const current = chkMap[cId] ?? [];
           chkMap[cId] = current.map((chk) => {
             if (chk.id !== chkId) return chk;
             const existingItems = chk.itens ?? chk.items ?? [];
-            return {
-              ...chk,
-              itens: existingItems.map((item) => {
-                if (item.id !== itId) return item;
-                return {
-                  ...item,
-                  esta_concluido: nextVal,
-                };
-              }),
-            };
+            const updatedItems = existingItems.map((item) => {
+              if (item.id !== itId) return item;
+              return {
+                ...item,
+                esta_concluido: nextVal,
+                is_completed: nextVal,
+              };
+            });
+            return { ...chk, itens: updatedItems, items: updatedItems };
           });
-          saveSupabaseChecklists(chkMap);
+          salvarChecklistsLocais(chkMap);
 
-          // 2. Persistência em background no Supabase
-          try {
-            const itemIdQuery = parseParamId(itId);
-            if (itemIdQuery) {
-              await supabase
-                .from("itens_checklist")
-                .update({ esta_concluido: nextVal })
-                .eq("id", itemIdQuery as any);
+          if (firebaseConfigurado && db && !ehIdTemporario(itId)) {
+            try {
+              await updateDoc(doc(db, COLECOES_FIRESTORE.ITENS_CHECKLIST, itId), {
+                esta_concluido: nextVal,
+              });
+            } catch (e) {
+              console.warn("Aviso ao alternar item de checklist no Firestore:", e);
             }
-          } catch (e) {
-            console.warn("Aviso ao alternar item de checklist no Supabase:", e);
           }
         },
         isPending: false,
