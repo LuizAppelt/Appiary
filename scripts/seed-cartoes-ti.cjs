@@ -1,30 +1,20 @@
 /**
- * Script de Seed Manual: Demandas de Equipe de TI para o Sistema SGDI
+ * Script de Seed Manual: Demandas de Equipe de TI para o Sistema SGDI (Cloud Firestore / Firebase Admin)
  *
- * Popula cartões com alta fidelidade representando uma equipe de TI completa:
+ * Popula cartões no Cloud Firestore representando uma equipe de TI completa:
  * - Infraestrutura Cloud & Kubernetes
  * - Segurança da Informação & SOC
  * - Engenharia de Software & APIs
  * - Banco de Dados & DBA
  * - DevOps & Automação CI/CD
  *
- * Inclui:
- * - Tempos avançados de cronômetro (ativo) e datas de criação/conclusão (calendário)
- * - Prioridades distintas (Alta, Média, Baixa)
- * - Prazos críticos (Hoje, Amanhã, 2d, 3d)
- * - Prazos estourados / atrasados (em vermelho)
- * - Demandas sem responsável (fora do SLA)
- * - Demanda cancelada (fora do tempo médio)
+ * Requisitos de execução:
+ * - Configure `api_sgdi/.env` (FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY),
+ *   OU `GOOGLE_APPLICATION_CREDENTIALS`, OU `FIRESTORE_EMULATOR_HOST=127.0.0.1:8081`.
+ * - Opcional: `SEED_USER_ID=<uid>` para vincular todas as demandas a um usuário Firebase Auth específico.
  */
 
-const { createClient } = require('@supabase/supabase-js');
-
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://ddwlkvpvyzwkmmhpvcqn.supabase.co';
-const SUPABASE_ANON_KEY =
-  process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRkd2xrdnB2eXp3a21taHB2Y3FuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgxNjAyNDUsImV4cCI6MjEwMzczNjI0NX0.-M2JlRJ8h63OoBX1VFj1dfm7z9UCm9c5paXk_Vu1C64';
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const { inicializarFirestoreAdmin, limparColecao } = require('./_firebase-admin.cjs');
 
 function formatarDataIso(diasAtrasOuFrente) {
   const d = new Date();
@@ -38,46 +28,101 @@ function dataIsoTimestamp(diasAtras) {
   return d.toISOString();
 }
 
-async function rodarSeed() {
-  console.log('🚀 [Seed TI] Conectando ao Supabase em:', SUPABASE_URL);
+const USUARIOS_PADRAO = [
+  {
+    uid: 'demo-uid-enio',
+    nome_completo: 'ENIO NETO',
+    iniciais: 'EN',
+    email: 'enio.neto@empresa.com',
+    funcao: 'Administrador',
+  },
+  {
+    uid: 'demo-uid-augusto',
+    nome_completo: 'Augusto Wolfart Altmayer',
+    iniciais: 'AU',
+    email: 'augusto.altmayer@empresa.com',
+    funcao: 'Membro',
+  },
+  {
+    uid: 'demo-uid-luiz',
+    nome_completo: 'LUIZ APPELT WELLER',
+    iniciais: 'LA',
+    email: 'luiz.appelt@empresa.com',
+    funcao: 'Membro',
+  },
+  {
+    uid: 'demo-uid-ricardo',
+    nome_completo: 'Ricardo Drews',
+    iniciais: 'RD',
+    email: 'ricardo.drews@empresa.com',
+    funcao: 'Membro',
+  },
+];
 
-  // 1. Obter membros reais cadastrados na tabela 'usuarios'
-  const { data: usuarios, error: errUsuarios } = await supabase
-    .from('usuarios')
-    .select('id, id_usuario, nome_completo, email');
-
-  if (errUsuarios || !usuarios || usuarios.length === 0) {
-    console.error('❌ Erro ao buscar membros da equipe:', errUsuarios);
-    return;
+async function obterOuCriarUsuarios(db) {
+  const snap = await db.collection('usuarios').get();
+  if (!snap.empty) {
+    return snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
   }
 
-  console.log(`📋 Membros encontrados no sistema (${usuarios.length}):`);
+  console.log('ℹ️  Nenhum membro encontrado em `usuarios`. Criando perfis de demonstração...');
+  const agora = new Date().toISOString();
+  const batch = db.batch();
+  const criados = [];
+
+  for (const u of USUARIOS_PADRAO) {
+    const docRef = db.collection('usuarios').doc(u.uid);
+    const payload = {
+      id_usuario: u.uid,
+      nome_completo: u.nome_completo,
+      iniciais: u.iniciais,
+      email: u.email,
+      funcao: u.funcao,
+      status: 'active',
+      tema: 'dark',
+      url_avatar: null,
+      convidado_em: null,
+      criado_em: agora,
+      atualizado_em: agora,
+    };
+    batch.set(docRef, payload);
+    criados.push({ id: u.uid, ...payload });
+  }
+
+  await batch.commit();
+  return criados;
+}
+
+async function rodarSeed() {
+  console.log('🚀 [Seed TI] Inicializando conexão com Cloud Firestore (Firebase Admin)...');
+  const db = inicializarFirestoreAdmin();
+
+  // 1. Obter membros reais cadastrados na coleção 'usuarios' (ou criar padrão em ambiente vazio)
+  const usuarios = await obterOuCriarUsuarios(db);
+
+  console.log(`📋 Membros disponíveis no sistema (${usuarios.length}):`);
   usuarios.forEach((u) => console.log(`   - #${u.id} ${u.nome_completo} (${u.email})`));
 
-  // IDs para vincular nos cartões
+  const seedUserOverride = (process.env.SEED_USER_ID || '').trim();
   const uEnio = String(usuarios.find((u) => u.nome_completo?.toLowerCase().includes('enio'))?.id || usuarios[0].id);
   const uAugusto = String(usuarios.find((u) => u.nome_completo?.toLowerCase().includes('augusto'))?.id || usuarios[1 % usuarios.length].id);
   const uLuiz = String(usuarios.find((u) => u.nome_completo?.toLowerCase().includes('luiz'))?.id || usuarios[2 % usuarios.length].id);
   const uRicardo = String(usuarios.find((u) => u.nome_completo?.toLowerCase().includes('ricardo'))?.id || usuarios[3 % usuarios.length].id);
 
-  const authEnio = usuarios.find((u) => String(u.id) === uEnio)?.id_usuario || null;
-  const authAugusto = usuarios.find((u) => String(u.id) === uAugusto)?.id_usuario || null;
+  const authEnio = seedUserOverride || usuarios.find((u) => String(u.id) === uEnio)?.id_usuario || uEnio;
+  const authAugusto = seedUserOverride || usuarios.find((u) => String(u.id) === uAugusto)?.id_usuario || uAugusto;
 
-  // 2. Limpeza prévia de cartões para seed consistente
-  console.log('\n🧹 Limpando cartões e dados anteriores...');
-  try {
-    await supabase.from('comentarios').delete().neq('id', 0);
-    await supabase.from('itens_checklist').delete().neq('id', 0);
-    await supabase.from('checklists').delete().neq('id', 0);
-    await supabase.from('cartoes').delete().neq('id', 0);
-  } catch (err) {
-    console.warn('Aviso durante a limpeza:', err.message);
-  }
+  // 2. Limpeza prévia de coleções para seed consistente
+  console.log('\n🧹 Limpando cartões e dados anteriores no Firestore...');
+  await limparColecao(db, 'comentarios');
+  await limparColecao(db, 'itens_checklist');
+  await limparColecao(db, 'checklists');
+  await limparColecao(db, 'cartoes');
   console.log('✅ Base pronta para inserção.');
 
-  // 3. Catálogo de Demandas de TI Realistas e Distintas
+  // 3. Catálogo de Demandas de TI Realistas e Distintas (Contrato Canônico #9)
   const demandasTI = [
-    // ── CONCLUÍDAS (Com tempos avançados de cronômetro e dias corridos de calendário) ──
+    // ── CONCLUÍDAS ──
     {
       titulo: 'Migração do Cluster Kubernetes para v1.30 e Upgrade dos Worker Nodes (Infra/Cloud)',
       descricao:
@@ -87,14 +132,9 @@ async function rodarSeed() {
       id_usuario: authEnio,
       ids_responsaveis: [uEnio, uAugusto],
       data_vencimento: formatarDataIso(-4),
-      criado_em: dataIsoTimestamp(12), // Criada há 12 dias
+      criado_em: dataIsoTimestamp(12),
       posicao: 0,
-      tracker: {
-        em_execucao: false,
-        tempo_total_segundos: 172800, // 48 horas = 2 dias ativos de cronômetro
-        concluido_em: dataIsoTimestamp(3), // Concluída há 3 dias (9 dias de calendário)
-        concluido_por_nome: 'ENIO NETO',
-      },
+      complexidade: 'high',
     },
     {
       titulo: 'Implementação do Gateway de Pagamento PIX e Webhooks com Assinatura mTLS (Software)',
@@ -105,14 +145,9 @@ async function rodarSeed() {
       id_usuario: authAugusto,
       ids_responsaveis: [uLuiz],
       data_vencimento: formatarDataIso(-2),
-      criado_em: dataIsoTimestamp(7), // Criada há 7 dias
+      criado_em: dataIsoTimestamp(7),
       posicao: 1,
-      tracker: {
-        em_execucao: false,
-        tempo_total_segundos: 86400, // 24 horas = 1 dia ativo de cronômetro
-        concluido_em: dataIsoTimestamp(1), // Concluída há 1 dia (6 dias de calendário)
-        concluido_por_nome: 'LUIZ APPELT WELLER',
-      },
+      complexidade: 'medium',
     },
     {
       titulo: 'Patch de Segurança do OpenSSL e Renovação do Certificado Wildcard (Segurança/Infra)',
@@ -125,17 +160,12 @@ async function rodarSeed() {
       data_vencimento: formatarDataIso(-6),
       criado_em: dataIsoTimestamp(8),
       posicao: 2,
-      tracker: {
-        em_execucao: false,
-        tempo_total_segundos: 43200, // 12 horas de cronômetro ativo
-        concluido_em: dataIsoTimestamp(5), // 3 dias de calendário
-        concluido_por_nome: 'Ricardo Drews',
-      },
+      complexidade: 'high',
     },
     {
       titulo: 'Ajuste de Conexões do Pool HikariCP no Microsserviço de Faturamento (Software/DBA)',
       descricao:
-        'Identificação de leak de conexões inativas no pool do backend Java Spring Boot. Ajuste de timeout para 30s e reconfiguração do tamanho máximo do pool no PostgreSQL.',
+        'Identificação de leak de conexões inativas no pool do backend Java Spring Boot. Ajuste de timeout para 30s e reconfiguração do tamanho máximo do pool no banco de dados.',
       coluna: 'done',
       prioridade: 'low',
       id_usuario: authAugusto,
@@ -143,15 +173,10 @@ async function rodarSeed() {
       data_vencimento: null,
       criado_em: dataIsoTimestamp(3),
       posicao: 3,
-      tracker: {
-        em_execucao: false,
-        tempo_total_segundos: 14400, // 4 horas de cronômetro
-        concluido_em: dataIsoTimestamp(2), // 1 dia de calendário
-        concluido_por_nome: 'Augusto Altmayer',
-      },
+      complexidade: 'low',
     },
 
-    // ── DEMANDAS CRÍTICAS (Faltando <= 3 dias para a data limite) ──
+    // ── DEMANDAS CRÍTICAS (<= 3 dias) ──
     {
       titulo: 'Troca de Chaves Criptográficas da API de Produção do Banco Central (Segurança)',
       descricao:
@@ -160,13 +185,10 @@ async function rodarSeed() {
       prioridade: 'high',
       id_usuario: authAugusto,
       ids_responsaveis: [uEnio],
-      data_vencimento: formatarDataIso(0), // VENCE HOJE! (0 dias restantes)
+      data_vencimento: formatarDataIso(0),
       criado_em: dataIsoTimestamp(4),
       posicao: 0,
-      tracker: {
-        em_execucao: true,
-        tempo_total_segundos: 28800, // 8 horas acumuladas
-      },
+      complexidade: 'high',
     },
     {
       titulo: 'Envio do Relatório Mensal de Conformidade LGPD e Auditoria de Acessos (Compliance)',
@@ -176,13 +198,10 @@ async function rodarSeed() {
       prioridade: 'high',
       id_usuario: authEnio,
       ids_responsaveis: [uAugusto],
-      data_vencimento: formatarDataIso(1), // VENCE AMANHÃ! (1 dia restante)
+      data_vencimento: formatarDataIso(1),
       criado_em: dataIsoTimestamp(2),
       posicao: 0,
-      tracker: {
-        em_execucao: false,
-        tempo_total_segundos: 3600,
-      },
+      complexidade: 'high',
     },
     {
       titulo: 'Remediação de Falha de Buffer Overflow no WAF Cloudflare (Infra/Redes)',
@@ -191,33 +210,27 @@ async function rodarSeed() {
       coluna: 'in-progress',
       prioridade: 'medium',
       id_usuario: authEnio,
-      data_vencimento: formatarDataIso(2), // FALTAM 2 DIAS!
+      data_vencimento: formatarDataIso(2),
       criado_em: dataIsoTimestamp(3),
       ids_responsaveis: [uLuiz, uRicardo],
       posicao: 1,
-      tracker: {
-        em_execucao: false,
-        tempo_total_segundos: 21600, // 6 horas
-      },
+      complexidade: 'medium',
     },
     {
       titulo: 'Homologação do Teste de Restauração de Disaster Recovery em Staging (Infra/DBA)',
       descricao:
-        'Simulação completa de falha no data center primário e restore do banco PostgreSQL a partir dos snapshots criptografados no S3 com validação de RTO e RPO.',
+        'Simulação completa de falha no data center primário e restore dos snapshots criptografados no Cloud Storage com validação de RTO e RPO.',
       coluna: 'todo',
       prioridade: 'medium',
       id_usuario: authAugusto,
-      data_vencimento: formatarDataIso(3), // FALTAM 3 DIAS!
+      data_vencimento: formatarDataIso(3),
       criado_em: dataIsoTimestamp(1),
-      ids_responsaveis: [], // SEM RESPONSÁVEL! (Fora do SLA)
+      ids_responsaveis: [],
       posicao: 1,
-      tracker: {
-        em_execucao: false,
-        tempo_total_segundos: 0,
-      },
+      complexidade: 'medium',
     },
 
-    // ── DEMANDAS ATRASADAS (Aparecem em VERMELHO) ──
+    // ── DEMANDAS ATRASADAS ──
     {
       titulo: 'Entrega do Módulo de Exportação Assíncrona de Extratos em PDF/XLSX (Software)',
       descricao:
@@ -226,13 +239,10 @@ async function rodarSeed() {
       prioridade: 'high',
       id_usuario: authAugusto,
       ids_responsaveis: [uLuiz],
-      data_vencimento: formatarDataIso(-3), // ATRASADA HÁ 3 DIAS!
+      data_vencimento: formatarDataIso(-3),
       criado_em: dataIsoTimestamp(9),
       posicao: 2,
-      tracker: {
-        em_execucao: false,
-        tempo_total_segundos: 50400, // 14 horas
-      },
+      complexidade: 'high',
     },
     {
       titulo: 'Implementação de Política de Retenção de Logs no ElasticSearch / OpenSearch (DevOps)',
@@ -242,13 +252,10 @@ async function rodarSeed() {
       prioridade: 'medium',
       id_usuario: authEnio,
       ids_responsaveis: [uRicardo],
-      data_vencimento: formatarDataIso(-2), // ATRASADA HÁ 2 DIAS!
+      data_vencimento: formatarDataIso(-2),
       criado_em: dataIsoTimestamp(6),
       posicao: 2,
-      tracker: {
-        em_execucao: false,
-        tempo_total_segundos: 0,
-      },
+      complexidade: 'medium',
     },
     {
       titulo: 'Revisão dos Grupos de Segurança e Portas SSH Expostas na AWS VPC (Segurança)',
@@ -257,32 +264,26 @@ async function rodarSeed() {
       coluna: 'todo',
       prioridade: 'high',
       id_usuario: authEnio,
-      data_vencimento: formatarDataIso(-1), // ATRASADA HÁ 1 DIA!
+      data_vencimento: formatarDataIso(-1),
       criado_em: dataIsoTimestamp(5),
-      ids_responsaveis: [], // SEM RESPONSÁVEL! (Fora do SLA)
+      ids_responsaveis: [],
       posicao: 3,
-      tracker: {
-        em_execucao: false,
-        tempo_total_segundos: 0,
-      },
+      complexidade: 'high',
     },
 
-    // ── DEMANDAS ABERTAS COM PRAZOS REGULARES / LONGO PRAZO ──
+    // ── DEMANDAS ABERTAS COM PRAZOS REGULARES ──
     {
       titulo: 'Refatoração da Arquitetura de Cache com Redis Cluster e Invalidação por Tags (Software)',
       descricao:
-        'Substituição do cache local em memória por Redis distribuído para suporte a múltiplas réplicas do backend, reduzindo chamadas repetidas ao PostgreSQL em 75%.',
+        'Substituição do cache local em memória por Redis distribuído para suporte a múltiplas réplicas do backend, reduzindo leituras repetidas em 75%.',
       coluna: 'in-progress',
       prioridade: 'medium',
       id_usuario: authEnio,
       ids_responsaveis: [uEnio],
-      data_vencimento: formatarDataIso(12), // 12 dias para vencer
+      data_vencimento: formatarDataIso(12),
       criado_em: dataIsoTimestamp(3),
       posicao: 3,
-      tracker: {
-        em_execucao: true,
-        tempo_total_segundos: 18000,
-      },
+      complexidade: 'medium',
     },
     {
       titulo: 'Criação de Dashboards de Observabilidade no Grafana com Métricas de Negócio (DevOps)',
@@ -292,13 +293,10 @@ async function rodarSeed() {
       prioridade: 'low',
       id_usuario: authAugusto,
       ids_responsaveis: [uAugusto],
-      data_vencimento: formatarDataIso(20), // 20 dias para vencer
+      data_vencimento: formatarDataIso(20),
       criado_em: dataIsoTimestamp(2),
       posicao: 4,
-      tracker: {
-        em_execucao: false,
-        tempo_total_segundos: 0,
-      },
+      complexidade: 'low',
     },
     {
       titulo: 'Treinamento de Phishing Simulado e Conscientização em Segurança da Informação (SOC)',
@@ -311,13 +309,10 @@ async function rodarSeed() {
       criado_em: dataIsoTimestamp(1),
       ids_responsaveis: [uRicardo],
       posicao: 5,
-      tracker: {
-        em_execucao: false,
-        tempo_total_segundos: 0,
-      },
+      complexidade: 'low',
     },
 
-    // ── DEMANDA CANCELADA (Excluída das métricas de tempo de resolução) ──
+    // ── DEMANDA CANCELADA ──
     {
       titulo: '[Cancelada] Migração para Provedor de Mensageria Legado via RabbitMQ On-Premise',
       descricao:
@@ -329,88 +324,47 @@ async function rodarSeed() {
       criado_em: dataIsoTimestamp(18),
       ids_responsaveis: [],
       posicao: 4,
-      tracker: {
-        em_execucao: false,
-        tempo_total_segundos: 7200,
-        concluido_em: dataIsoTimestamp(10),
-        concluido_por_nome: 'Sistema',
-      },
+      complexidade: 'low',
     },
   ];
 
-  console.log(`\n📦 Inserindo ${demandasTI.length} cartões de TI no quadro...`);
+  console.log(`\n📦 Inserindo ${demandasTI.length} cartões de TI no Cloud Firestore...`);
 
-  const payloadCartoes = demandasTI.map((d) => ({
-    titulo: d.titulo,
-    descricao: d.descricao,
-    coluna: d.coluna,
-    prioridade: d.prioridade,
-    data_vencimento: d.data_vencimento,
-    posicao: d.posicao,
-    criado_em: d.criado_em,
-    id_usuario: d.id_usuario || authEnio,
-    ids_responsaveis: Array.isArray(d.ids_responsaveis) ? d.ids_responsaveis : [],
-  }));
+  const batch = db.batch();
+  const agora = new Date().toISOString();
 
-  const { data: inseridos, error: errInserir } = await supabase
-    .from('cartoes')
-    .insert(payloadCartoes)
-    .select();
-
-  if (errInserir || !inseridos) {
-    console.error('❌ Erro ao inserir cartões:', errInserir);
-    return;
-  }
-
-  console.log(`✅ Sucesso! ${inseridos.length} cartões criados.`);
-
-  // 4. Salvar metadados de rastreamento de tempo para alimentar o cronômetro do Dashboard
-  const fs = require('fs');
-  const path = require('path');
-
-  const metadataPath = path.resolve(__dirname, '../src/lib/provedor-dados/storage-local.ts');
-  if (fs.existsSync(metadataPath)) {
-    let content = fs.readFileSync(metadataPath, 'utf8');
-
-    const demoMetaEntries = {};
-    inseridos.forEach((c, idx) => {
-      const def = demandasTI[idx];
-      if (def?.tracker) {
-        demoMetaEntries[String(c.id)] = {
-          complexity: def.prioridade === 'high' ? 'high' : def.prioridade === 'medium' ? 'medium' : 'low',
-          time_tracker: {
-            em_execucao: Boolean(def.tracker.em_execucao),
-            tempo_total_segundos: def.tracker.tempo_total_segundos || 0,
-            concluido_em: def.tracker.concluido_em || null,
-            concluido_por_nome: def.tracker.concluido_por_nome || 'Equipe de TI',
-            pausas: [],
-          },
-        };
-      }
+  for (const d of demandasTI) {
+    const docRef = db.collection('cartoes').doc();
+    batch.set(docRef, {
+      id_usuario: d.id_usuario || authEnio,
+      titulo: d.titulo,
+      descricao: d.descricao,
+      coluna: d.coluna,
+      prioridade: d.prioridade,
+      data_vencimento: d.data_vencimento,
+      posicao: d.posicao,
+      ids_responsaveis: Array.isArray(d.ids_responsaveis) ? d.ids_responsaveis : [],
+      complexidade: d.complexidade || 'medium',
+      origem: 'manual',
+      criado_em: d.criado_em,
+      atualizado_em: agora,
     });
-
-    const injection = `export const DEFAULT_DEMO_METADATA: Record<string, SupabaseCardMeta> = ${JSON.stringify(
-      demoMetaEntries,
-      null,
-      2
-    )};`;
-
-    const regex = /export const DEFAULT_DEMO_METADATA: Record<string, SupabaseCardMeta> = {[\s\S]*?};/;
-    if (regex.test(content)) {
-      content = content.replace(regex, injection);
-      fs.writeFileSync(metadataPath, content, 'utf8');
-      console.log('📝 Metadados do cronômetro sincronizados em storage-local.ts');
-    }
   }
 
+  await batch.commit();
+
+  console.log(`✅ Sucesso! ${demandasTI.length} cartões criados no Firestore.`);
   console.log('\n🎉 [Seed TI Finalizada com Sucesso]');
   console.log('--------------------------------------------------');
-  console.log(`• Concluídas com tempo acumulado: 4 demandas`);
-  console.log(`• Críticas com prazo curto (<= 3d): 4 demandas`);
-  console.log(`• Atrasadas em vermelho: 3 demandas`);
-  console.log(`• Sem responsável fora do SLA: 2 demandas`);
-  console.log(`• Cancelada fora do tempo médio: 1 demanda`);
+  console.log('• Concluídas: 4 demandas');
+  console.log('• Críticas com prazo curto (<= 3d): 4 demandas');
+  console.log('• Atrasadas: 3 demandas');
+  console.log('• Sem responsável fora do SLA: 2 demandas');
+  console.log('• Cancelada: 1 demanda');
   console.log('--------------------------------------------------\n');
 }
 
-rodarSeed().catch((e) => console.error('Erro inesperado na seed:', e));
+rodarSeed().catch((err) => {
+  console.error('❌ Erro inesperado na seed:', err);
+  process.exitCode = 1;
+});

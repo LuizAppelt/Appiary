@@ -1,4 +1,5 @@
-import { obterClienteSupabase } from './supabase.servico.js';
+import type { DocumentData, Query } from 'firebase-admin/firestore';
+import { obterFirestoreAdmin } from './firebase.servico.js';
 import type { Usuario, CriarUsuarioDTO } from '../tipos/index.js';
 
 const fallbackUsuarios: Usuario[] = [
@@ -50,6 +51,30 @@ const fallbackUsuarios: Usuario[] = [
 
 let proximoIdUsuario = 50;
 
+function normalizarIso(valor: unknown): string {
+  if (typeof valor === 'string' && valor.length > 0) {
+    return valor;
+  }
+  if (valor && typeof valor === 'object' && 'toDate' in valor && typeof (valor as { toDate: () => Date }).toDate === 'function') {
+    return (valor as { toDate: () => Date }).toDate().toISOString();
+  }
+  return new Date().toISOString();
+}
+
+function mapearUsuarioFirestore(id: string, data: DocumentData): Usuario {
+  return {
+    id,
+    id_usuario: typeof data.id_usuario === 'string' ? data.id_usuario : null,
+    nome_completo: String(data.nome_completo ?? ''),
+    iniciais: String(data.iniciais ?? ''),
+    email: String(data.email ?? ''),
+    funcao: String(data.funcao ?? 'Membro'),
+    status: String(data.status ?? 'active'),
+    url_avatar: typeof data.url_avatar === 'string' ? data.url_avatar : null,
+    criado_em: normalizarIso(data.criado_em),
+  };
+}
+
 export interface FiltrosUsuarios {
   status?: string;
   funcao?: string;
@@ -58,30 +83,32 @@ export interface FiltrosUsuarios {
 
 export const usuariosServico = {
   async listarUsuarios(filtros: FiltrosUsuarios = {}): Promise<Usuario[]> {
-    const supabase = obterClienteSupabase();
+    const db = obterFirestoreAdmin();
 
-    if (supabase) {
+    if (db) {
       try {
-        let query = supabase
-          .from('usuarios')
-          .select('id, id_usuario, nome_completo, iniciais, email, funcao, status, url_avatar, criado_em');
+        let query: Query<DocumentData> = db.collection('usuarios');
 
         if (filtros.status) {
-          query = query.eq('status', filtros.status);
+          query = query.where('status', '==', filtros.status);
         }
         if (filtros.funcao) {
-          query = query.eq('funcao', filtros.funcao);
+          query = query.where('funcao', '==', filtros.funcao);
         }
+
+        query = query.orderBy('nome_completo', 'asc');
+
+        const snapshot = await query.get();
+        let resultado = snapshot.docs.map((doc) => mapearUsuarioFirestore(doc.id, doc.data()));
+
         if (filtros.busca) {
-          query = query.or(`nome_completo.ilike.%${filtros.busca}%,email.ilike.%${filtros.busca}%`);
+          const termo = filtros.busca.toLowerCase();
+          resultado = resultado.filter(
+            (u) => u.nome_completo.toLowerCase().includes(termo) || u.email.toLowerCase().includes(termo)
+          );
         }
 
-        query = query.order('nome_completo', { ascending: true });
-
-        const { data, error } = await query;
-        if (!error && data) {
-          return data as Usuario[];
-        }
+        return resultado;
       } catch {
         // Fallback
       }
@@ -104,19 +131,23 @@ export const usuariosServico = {
   },
 
   async obterUsuarioPorId(id: number | string): Promise<Usuario | null> {
-    const supabase = obterClienteSupabase();
+    const db = obterFirestoreAdmin();
 
-    if (supabase) {
+    if (db) {
       try {
-        const { data, error } = await supabase
-          .from('usuarios')
-          .select('id, id_usuario, nome_completo, iniciais, email, funcao, status, url_avatar, criado_em')
-          .eq('id', id)
-          .maybeSingle();
-
-        if (!error && data) {
-          return data as Usuario;
+        const idStr = String(id);
+        const snap = await db.collection('usuarios').doc(idStr).get();
+        if (snap.exists) {
+          return mapearUsuarioFirestore(snap.id, snap.data()!);
         }
+
+        const porUid = await db.collection('usuarios').where('id_usuario', '==', idStr).limit(1).get();
+        if (!porUid.empty) {
+          const doc = porUid.docs[0];
+          return mapearUsuarioFirestore(doc.id, doc.data());
+        }
+
+        return null;
       } catch {
         // Fallback
       }
@@ -127,7 +158,8 @@ export const usuariosServico = {
   },
 
   async criarUsuario(dados: CriarUsuarioDTO): Promise<Usuario> {
-    const supabase = obterClienteSupabase();
+    const db = obterFirestoreAdmin();
+    const agora = new Date().toISOString();
 
     const gerarIniciais = (nome: string) => {
       const partes = nome.trim().split(/\s+/);
@@ -137,33 +169,34 @@ export const usuariosServico = {
 
     const novoUsuario: Usuario = {
       id: proximoIdUsuario++,
+      id_usuario: null,
       nome_completo: dados.nome_completo,
       iniciais: dados.iniciais || gerarIniciais(dados.nome_completo),
       email: dados.email,
       funcao: dados.funcao || 'Membro',
       status: dados.status || 'active',
       url_avatar: dados.url_avatar || null,
-      criado_em: new Date().toISOString(),
+      criado_em: agora,
     };
 
-    if (supabase) {
+    if (db) {
       try {
-        const { data, error } = await supabase
-          .from('usuarios')
-          .insert({
-            nome_completo: novoUsuario.nome_completo,
-            iniciais: novoUsuario.iniciais,
-            email: novoUsuario.email,
-            funcao: novoUsuario.funcao,
-            status: novoUsuario.status,
-            url_avatar: novoUsuario.url_avatar,
-          })
-          .select()
-          .single();
+        const payloadFirestore = {
+          id_usuario: null,
+          nome_completo: novoUsuario.nome_completo,
+          iniciais: novoUsuario.iniciais,
+          email: novoUsuario.email,
+          funcao: novoUsuario.funcao,
+          status: novoUsuario.status,
+          tema: 'dark',
+          url_avatar: novoUsuario.url_avatar ?? null,
+          convidado_em: null,
+          criado_em: agora,
+          atualizado_em: agora,
+        };
 
-        if (!error && data) {
-          return data as Usuario;
-        }
+        const docRef = await db.collection('usuarios').add(payloadFirestore);
+        return mapearUsuarioFirestore(docRef.id, payloadFirestore);
       } catch {
         // Fallback
       }
