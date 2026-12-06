@@ -1,0 +1,299 @@
+/* ==========================================================================
+   Projetos & Hub do Projeto (FMS Etapa 1)
+   ========================================================================== */
+
+.fms-projeto-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.875rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-card);
+  color: var(--color-card-foreground);
+  padding: 1.125rem 1.25rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.fms-projeto-card:hover {
+  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+}
+
+/* Selo Radar de Rentabilidade */
+.fms-radar-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.1875rem 0.625rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fms-radar-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.fms-radar-saudavel {
+  background-color: rgba(16, 185, 129, 0.15);
+  color: #10b981;
+}
+
+.fms-radar-saudavel .fms-radar-dot {
+  background-color: #10b981;
+}
+
+.fms-radar-atencao {
+  background-color: rgba(245, 158, 11, 0.16);
+  color: #f59e0b;
+}
+
+.fms-radar-atencao .fms-radar-dot {
+  background-color: #f59e0b;
+}
+
+.fms-radar-critico {
+  background-color: rgba(239, 68, 68, 0.15);
+  color: #ef4444;
+}
+
+.fms-radar-critico .fms-radar-dot {
+  background-color: #ef4444;
+}
+
+/* Status de Projeto */
+.fms-proj-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1875rem 0.5625rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background-color: var(--color-secondary);
+  color: var(--color-secondary-foreground);
+  white-space: nowrap;
+}
+
+.fms-proj-status-em_andamento {
+  background-color: rgba(59, 130, 246, 0.14);
+  color: #3b82f6;
+}
+
+.fms-proj-status-revisao {
+  background-color: rgba(168, 85, 247, 0.14);
+  color: #a855f7;
+}
+
+.fms-proj-status-concluido {
+  background-color: rgba(16, 185, 129, 0.15);
+  color: #10b981;
+}
+
+.fms-proj-status-pausado {
+  background-color: rgba(245, 158, 11, 0.16);
+  color: #f59e0b;
+}
+
+.fms-proj-status-cancelado {
+  background-color: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+}
+
+/* Hub do Projeto: KPIs & Kanban */
+.fms-kpi-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.875rem;
+}
+
+@media (min-width: 640px) {
+  .fms-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .fms-kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.fms-kpi-card {
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-card);
+  padding: 1rem 1.125rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.fms-kpi-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-muted-foreground);
+}
+
+.fms-kpi-value {
+  font-size: 1.375rem;
+  font-weight: 700;
+  color: var(--color-foreground);
+  line-height: 1.2;
+}
+
+.fms-kpi-hint {
+  font-size: 0.75rem;
+  color: var(--color-muted-foreground);
+}
+
+/* Kanban horizontal do Hub */
+.fms-kanban-board {
+  display: flex;
+  gap: 1rem;
+  overflow-x: auto;
+  padding-bottom: 0.75rem;
+  align-items: flex-start;
+}
+
+.fms-kanban-col {
+  flex: 0 0 18.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  background-color: color-mix(in srgb, var(--color-muted) 45%, transparent);
+  padding: 0.75rem;
+  min-height: 16rem;
+}
+
+.fms-kanban-col-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.125rem 0.25rem;
+}
+
+.fms-kanban-card {
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-card);
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  transition: border-color 0.15s ease;
+}
+
+.fms-kanban-card:hover {
+  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
+}
+
+.fms-kanban-card.fora-escopo {
+  border-left: 3px solid #ef4444;
+}
+
+.fms-scope-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  background-color: rgba(239, 68, 68, 0.15);
+  color: #ef4444;
+}
+
+/* Tabelas responsivas */
+.fms-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-card);
+}
+
+.fms-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.fms-table th {
+  text-align: left;
+  padding: 0.75rem 1rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-muted-foreground);
+  border-bottom: 1px solid var(--color-border);
+  background-color: color-mix(in srgb, var(--color-muted) 50%, transparent);
+  white-space: nowrap;
+}
+
+.fms-table td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: middle;
+}
+
+.fms-table tr:last-child td {
+  border-bottom: none;
+}
+
+/* Alerta de Scope Creep */
+.fms-alert-box {
+  border-radius: var(--radius);
+  padding: 0.875rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+}
+
+.fms-alert-critico {
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background-color: rgba(239, 68, 68, 0.08);
+  color: var(--color-foreground);
+}
+
+.fms-alert-atencao {
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background-color: rgba(245, 158, 11, 0.08);
+  color: var(--color-foreground);
+}
+
+.fms-alert-saudavel {
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  background-color: rgba(16, 185, 129, 0.08);
+  color: var(--color-foreground);
+}
+
+/* Template selector card */
+.fms-template-option {
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-card);
+  padding: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  width: 100%;
+}
+
+.fms-template-option:hover {
+  border-color: color-mix(in srgb, var(--color-primary) 50%, var(--color-border));
+}
+
+.fms-template-option.selecionado {
+  border-color: var(--color-primary);
+  background-color: color-mix(in srgb, var(--color-primary) 8%, var(--color-card));
+}
