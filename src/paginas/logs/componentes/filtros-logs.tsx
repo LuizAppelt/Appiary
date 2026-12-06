@@ -1,10 +1,9 @@
 import {
   IconSearch,
   IconX,
-  IconFilter,
   IconRotateClockwise,
 } from '@tabler/icons-react';
-import type { FiltrosLogs } from '@/tipos/auditoria';
+import type { FiltrosLogs, PeriodoFiltroLogs } from '@/tipos/auditoria';
 import { Input } from '@/componentes/ui/campo-texto';
 import {
   Select,
@@ -80,6 +79,9 @@ export function FiltrosLogs({
               <SelectItem value="EXCLUSAO">Exclusão</SelectItem>
               <SelectItem value="CONFIGURACAO">Configuração</SelectItem>
               <SelectItem value="ACESSO">Acesso</SelectItem>
+              <SelectItem value="IA_PLANEJAMENTO">Planejamento IA</SelectItem>
+              <SelectItem value="SYNC_GITHUB">Sync GitHub</SelectItem>
+              <SelectItem value="ENVIO_EMAIL">Envio de E-mail</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -100,10 +102,17 @@ export function FiltrosLogs({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="todas">Todas entidades</SelectItem>
-              <SelectItem value="Demanda">Demanda</SelectItem>
+              <SelectItem value="Cliente">Cliente</SelectItem>
+              <SelectItem value="Projeto">Projeto</SelectItem>
+              <SelectItem value="Contrato">Contrato</SelectItem>
+              <SelectItem value="Template">Template</SelectItem>
+              <SelectItem value="Demanda">Tarefa / Demanda</SelectItem>
               <SelectItem value="Checklist">Checklist</SelectItem>
               <SelectItem value="Comentário">Comentário</SelectItem>
               <SelectItem value="Cronômetro">Cronômetro</SelectItem>
+              <SelectItem value="IA">IA</SelectItem>
+              <SelectItem value="GitHub">GitHub</SelectItem>
+              <SelectItem value="Email">E-mail</SelectItem>
               <SelectItem value="Sistema">Sistema</SelectItem>
               <SelectItem value="Perfil">Perfil</SelectItem>
             </SelectContent>
@@ -117,7 +126,7 @@ export function FiltrosLogs({
             onValueChange={(val) =>
               aoMudarFiltros({
                 ...filtros,
-                periodo: val as any,
+                periodo: val as PeriodoFiltroLogs,
               })
             }
           >

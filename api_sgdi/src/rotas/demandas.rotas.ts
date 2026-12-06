@@ -4,8 +4,8 @@ import { autenticarApiKey } from '../middlewares/autenticacao.js';
 
 export const demandasRotas = Router();
 
-// Aplica autenticação por chave de API em todas as rotas de demandas
-demandasRotas.use(autenticarApiKey);
+// Aplica autenticação por chave de API apenas nas rotas de demandas
+demandasRotas.use('/demandas', autenticarApiKey);
 
 // CRUD de Demandas do SGDI
 demandasRotas.get('/demandas', demandasControlador.listar);

@@ -177,7 +177,7 @@ export function GraficoBacklog({ semanas, className }: PropsTendencia) {
         marcas={marcas}
         cor={CORES_DASHBOARD.aberto}
         formatar={(v) => formatarNumero(v)}
-        descricao="Demandas abertas ao fim de cada semana"
+        descricao="Tarefas abertas ao fim de cada semana"
         area
       />
     </PainelDashboard>
@@ -189,7 +189,7 @@ export function GraficoSlaSemanal({ semanas, className }: PropsTendencia) {
   const min = Math.max(0, Math.floor(Math.min(META_SLA, ...taxas) / 20) * 20);
 
   return (
-    <PainelDashboard titulo="SLA por semana" className={className}>
+    <PainelDashboard titulo="Prazo por semana" className={className}>
       {taxas.length === 0 ? (
         <div className="py-10 text-center text-xs text-muted-foreground">Sem entregas no período</div>
       ) : (

@@ -24,6 +24,7 @@ import {
   type CartaoDoc,
   type ChecklistDoc,
   type ItemChecklistDoc,
+  type RegistroTempoDoc,
   type UsuarioDoc,
 } from "@/integracoes/firebase/tipos";
 import { useAuth } from "@/lib/autenticacao/provedor-autenticacao";
@@ -33,22 +34,25 @@ import type {
   CreateCardInput,
   UpdateCardInput,
   ReorderInput,
-  IdColuna,
-  Prioridade,
+  ColumnId,
+  Priority,
   Complexity,
   TeamMember,
+  RegistroTempo,
 } from "../tipos";
 import {
   carregarChecklistsLocais,
-  carregarMetadadosLocais,
   salvarChecklistsLocais,
-  salvarMetadadosLocais,
 } from "../storage-local";
 import {
-  registrarConclusaoNoLog,
+  agregarRegistrosTempoParaRastreador,
   desmarcarConclusao,
-  extrairUsuarioAuditoria,
   excluirDocumentosEmLote,
+  extrairUsuarioAuditoria,
+  mapearRegistroTempoDoc,
+  registrarConclusaoNoLog,
+  sanitizarObjetoFirestore,
+  stringOpcionalOuNula,
 } from "../auxiliares";
 import { registrarLogAuditoria } from "@/lib/auditoria/servico-auditoria";
 
@@ -59,7 +63,9 @@ function formatarNomeColuna(coluna?: string): string {
   return coluna || "";
 }
 
-async function carregarMembrosUsuario(uid: string): Promise<Array<UsuarioDoc & { id: string }>> {
+async function carregarMembrosUsuario(
+  uid: string
+): Promise<Array<UsuarioDoc & { id: string }>> {
   if (!db) return [];
   try {
     const q = query(
@@ -90,19 +96,17 @@ function hidratarCartao(
   row: CartaoDoc,
   allMembers: Array<UsuarioDoc & { id: string }>,
   chkMap: Record<string, any[]>,
-  metaMap: Record<string, any>
+  registrosDoCartao: RegistroTempo[]
 ): CardWithAssignee {
-  const meta = metaMap[id] ?? {};
-  const rawIds =
-    Array.isArray(row.ids_responsaveis) && row.ids_responsaveis.length > 0
-      ? row.ids_responsaveis
-      : Array.isArray(meta.assignee_ids) && meta.assignee_ids.length > 0
-      ? meta.assignee_ids
-      : [];
+  const rawIds = Array.isArray(row.ids_responsaveis) ? row.ids_responsaveis : [];
   const idsResponsaveis: string[] = rawIds.map(String);
 
   const responsaveisList = allMembers
-    .filter((m) => idsResponsaveis.includes(String(m.id)) || (m.id_usuario && idsResponsaveis.includes(String(m.id_usuario))))
+    .filter(
+      (m) =>
+        idsResponsaveis.includes(String(m.id)) ||
+        (m.id_usuario && idsResponsaveis.includes(String(m.id_usuario)))
+    )
     .map((m) => ({
       id: String(m.id),
       nome_completo: m.nome_completo,
@@ -119,22 +123,23 @@ function hidratarCartao(
   const respObj = responsaveisList[0] ?? null;
   const criadoEm = normalizarIso(row.criado_em);
   const complexidade = ((row.complexidade as Complexity | undefined) ??
-    meta.complexity ??
     "medium") as Complexity;
   const checklistsDoCartao = chkMap[id] ?? [];
-  const rastreador = meta.time_tracker ?? {
-    em_execucao: false,
-    tempo_total_segundos: 0,
-    pausas: [],
-  };
+  const rastreador = agregarRegistrosTempoParaRastreador(registrosDoCartao);
 
   return {
     id,
     id_usuario: row.id_usuario,
+    id_projeto: row.id_projeto ?? null,
     titulo: row.titulo ?? "",
     descricao: row.descricao ?? "",
-    coluna: (row.coluna ?? "todo") as IdColuna,
-    prioridade: (row.prioridade ?? "medium") as Prioridade,
+    coluna: (row.coluna ?? "todo") as ColumnId,
+    prioridade: (row.prioridade ?? "medium") as Priority,
+    horas_estimadas: Number(row.horas_estimadas ?? 0),
+    fora_escopo: Boolean(row.fora_escopo),
+    origem: row.origem ?? "manual",
+    visivel_cliente: Boolean(row.visivel_cliente),
+    aprovacao_cliente: row.aprovacao_cliente ?? "nao_requerida",
     id_responsavel: respObj ? respObj.id : idsResponsaveis[0] ?? null,
     ids_responsaveis: idsResponsaveis,
     responsaveis: responsaveisList,
@@ -150,8 +155,8 @@ function hidratarCartao(
     user_id: row.id_usuario,
     title: row.titulo ?? "",
     description: row.descricao ?? "",
-    column: (row.coluna ?? "todo") as IdColuna,
-    priority: (row.prioridade ?? "medium") as Prioridade,
+    column: (row.coluna ?? "todo") as ColumnId,
+    priority: (row.prioridade ?? "medium") as Priority,
     complexity: complexidade,
     time_tracker: rastreador,
     assignee_id: respObj ? respObj.id : idsResponsaveis[0] ?? null,
@@ -181,7 +186,30 @@ export function criarModuloCartoes() {
             orderBy("coluna", "asc"),
             orderBy("posicao", "asc")
           );
-          const cartoesSnap = await getDocs(qCartoes);
+
+          const [cartoesSnap, registrosSnap] = await Promise.all([
+            getDocs(qCartoes),
+            getDocs(
+              query(
+                collection(db, COLECOES_FIRESTORE.REGISTROS_TEMPO),
+                where("id_usuario", "==", user.uid)
+              )
+            ).catch(() => null),
+          ]);
+
+          const registrosPorCartao: Record<string, RegistroTempo[]> = {};
+          if (registrosSnap) {
+            for (const regDoc of registrosSnap.docs) {
+              const reg = mapearRegistroTempoDoc(
+                regDoc.id,
+                regDoc.data() as RegistroTempoDoc
+              );
+              if (!registrosPorCartao[reg.id_cartao]) {
+                registrosPorCartao[reg.id_cartao] = [];
+              }
+              registrosPorCartao[reg.id_cartao].push(reg);
+            }
+          }
 
           const chkMap = carregarChecklistsLocais();
           try {
@@ -231,18 +259,17 @@ export function criarModuloCartoes() {
                 id: chkDoc.id,
                 id_cartao: cid,
                 titulo: c.titulo ?? "Checklist",
-                prioridade: (c.prioridade ?? "medium") as Prioridade,
+                prioridade: (c.prioridade ?? "medium") as Priority,
                 posicao: c.posicao ?? 0,
                 itens: itensOrdenados,
                 card_id: cid,
                 title: c.titulo ?? "Checklist",
-                priority: (c.prioridade ?? "medium") as Prioridade,
+                priority: (c.prioridade ?? "medium") as Priority,
                 position: c.posicao ?? 0,
                 items: itensOrdenados,
               });
             }
 
-            // Sincroniza o mapa local com o estado canônico do Firestore para todos os cartões do usuário
             for (const cartaoDoc of cartoesSnap.docs) {
               chkMap[cartaoDoc.id] = grouped[cartaoDoc.id] ?? [];
             }
@@ -252,10 +279,15 @@ export function criarModuloCartoes() {
           }
 
           const allMembers = await carregarMembrosUsuario(user.uid);
-          const metaMap = carregarMetadadosLocais();
 
           return cartoesSnap.docs.map((d) =>
-            hidratarCartao(d.id, d.data() as CartaoDoc, allMembers, chkMap, metaMap)
+            hidratarCartao(
+              d.id,
+              d.data() as CartaoDoc,
+              allMembers,
+              chkMap,
+              registrosPorCartao[d.id] ?? []
+            )
           );
         },
         enabled: !!user && firebaseConfigurado && !!db,
@@ -285,6 +317,22 @@ export function criarModuloCartoes() {
           const row = cardSnap.data() as CartaoDoc;
           if (row.id_usuario && row.id_usuario !== user.uid) {
             return null;
+          }
+
+          let registrosDoCartao: RegistroTempo[] = [];
+          try {
+            const regSnap = await getDocs(
+              query(
+                collection(db, COLECOES_FIRESTORE.REGISTROS_TEMPO),
+                where("id_usuario", "==", user.uid),
+                where("id_cartao", "==", id)
+              )
+            );
+            registrosDoCartao = regSnap.docs.map((d) =>
+              mapearRegistroTempoDoc(d.id, d.data() as RegistroTempoDoc)
+            );
+          } catch {
+            registrosDoCartao = [];
           }
 
           const chkMap = carregarChecklistsLocais();
@@ -349,12 +397,12 @@ export function criarModuloCartoes() {
                 id: chkDoc.id,
                 id_cartao: id,
                 titulo: c.titulo ?? "Checklist",
-                prioridade: (c.prioridade ?? "medium") as Prioridade,
+                prioridade: (c.prioridade ?? "medium") as Priority,
                 posicao: c.posicao ?? 0,
                 itens: itensOrdenados,
                 card_id: id,
                 title: c.titulo ?? "Checklist",
-                priority: (c.prioridade ?? "medium") as Prioridade,
+                priority: (c.prioridade ?? "medium") as Priority,
                 position: c.posicao ?? 0,
                 items: itensOrdenados,
               };
@@ -367,9 +415,14 @@ export function criarModuloCartoes() {
           }
 
           const allMembers = await carregarMembrosUsuario(user.uid);
-          const metaMap = carregarMetadadosLocais();
 
-          return hidratarCartao(cardSnap.id, row, allMembers, chkMap, metaMap);
+          return hidratarCartao(
+            cardSnap.id,
+            row,
+            allMembers,
+            chkMap,
+            registrosDoCartao
+          );
         },
         enabled: !!user && !!id && firebaseConfigurado && !!db,
         refetchOnWindowFocus: true,
@@ -399,34 +452,46 @@ export function criarModuloCartoes() {
               : [];
 
           const nowIso = new Date().toISOString();
+          const titulo = (input.titulo ?? input.title ?? "").trim().slice(0, 200);
+          if (!titulo) {
+            throw new Error("O título da tarefa é obrigatório.");
+          }
+
           const payload: Omit<CartaoDoc, "id"> = {
             id_usuario: user.uid,
-            titulo: input.titulo ?? input.title ?? "",
-            descricao: input.descricao ?? input.description ?? "",
-            coluna: input.coluna ?? input.column ?? "todo",
+            titulo,
+            descricao: (input.descricao ?? input.description ?? "").slice(0, 10000),
+            coluna: String(input.coluna ?? input.column ?? "todo"),
             prioridade: input.prioridade ?? input.priority ?? "low",
-            data_vencimento: input.data_vencimento ?? input.due_date ?? null,
-            posicao: input.posicao ?? input.nextPosition ?? 0,
-            ids_responsaveis: rawRespIds.map(String),
-            complexidade: "medium",
-            cor: null,
+            data_vencimento:
+              stringOpcionalOuNula(
+                input.data_vencimento ?? input.due_date ?? null,
+                10
+              ),
+            posicao: Math.max(
+              0,
+              Math.round(Number(input.posicao ?? input.nextPosition ?? 0))
+            ),
+            ids_responsaveis: rawRespIds.map(String).filter(Boolean),
+            complexidade: input.complexidade ?? input.complexity ?? "medium",
+            cor: stringOpcionalOuNula(input.cor ?? input.color ?? null, 0, 32),
+            id_projeto: stringOpcionalOuNula(input.id_projeto, 1, 128),
+            horas_estimadas: Math.max(
+              0,
+              Math.min(100000, Number(input.horas_estimadas ?? 0))
+            ),
+            fora_escopo: Boolean(input.fora_escopo),
+            origem: input.origem ?? "manual",
+            visivel_cliente: Boolean(input.visivel_cliente),
+            aprovacao_cliente: input.aprovacao_cliente ?? "nao_requerida",
             criado_em: nowIso,
             atualizado_em: nowIso,
           };
 
           const docRef = await addDoc(
             collection(firestore, COLECOES_FIRESTORE.CARTOES),
-            payload
+            sanitizarObjetoFirestore(payload)
           );
-
-          if (rawRespIds.length > 0) {
-            const metaMap = carregarMetadadosLocais();
-            metaMap[docRef.id] = {
-              ...(metaMap[docRef.id] ?? {}),
-              assignee_ids: rawRespIds.map(String),
-            };
-            salvarMetadadosLocais(metaMap);
-          }
 
           try {
             void registrarLogAuditoria({
@@ -439,6 +504,9 @@ export function criarModuloCartoes() {
                 titulo: payload.titulo,
                 prioridade: payload.prioridade,
                 coluna: payload.coluna,
+                id_projeto: payload.id_projeto ?? null,
+                fora_escopo: payload.fora_escopo ?? false,
+                origem: payload.origem ?? "manual",
                 responsaveis: rawRespIds,
               },
               usuario: extrairUsuarioAuditoria(user),
@@ -463,6 +531,7 @@ export function criarModuloCartoes() {
       });
       return {
         mutate: (input: CreateCardInput) => mutation.mutate(input),
+        mutateAsync: (input: CreateCardInput) => mutation.mutateAsync(input),
         isPending: mutation.isPending,
       };
     },
@@ -484,35 +553,89 @@ export function criarModuloCartoes() {
           };
 
           if (fields.titulo !== undefined || fields.title !== undefined) {
-            patch.titulo = fields.titulo !== undefined ? fields.titulo : fields.title;
+            patch.titulo = String(
+              fields.titulo !== undefined ? fields.titulo : fields.title
+            )
+              .trim()
+              .slice(0, 200);
           }
           if (fields.descricao !== undefined || fields.description !== undefined) {
-            patch.descricao =
-              fields.descricao !== undefined ? fields.descricao : fields.description;
+            patch.descricao = String(
+              fields.descricao !== undefined
+                ? fields.descricao
+                : fields.description
+            ).slice(0, 10000);
           }
           if (fields.coluna !== undefined || fields.column !== undefined) {
-            patch.coluna = fields.coluna !== undefined ? fields.coluna : fields.column;
+            patch.coluna = String(
+              fields.coluna !== undefined ? fields.coluna : fields.column
+            );
           }
           if (fields.prioridade !== undefined || fields.priority !== undefined) {
             patch.prioridade =
-              fields.prioridade !== undefined ? fields.prioridade : fields.priority;
+              fields.prioridade !== undefined
+                ? fields.prioridade
+                : fields.priority;
           }
-          if (fields.complexidade !== undefined || fields.complexity !== undefined) {
+          if (
+            fields.complexidade !== undefined ||
+            fields.complexity !== undefined
+          ) {
             patch.complexidade =
-              fields.complexidade !== undefined ? fields.complexidade : fields.complexity;
+              fields.complexidade !== undefined
+                ? fields.complexidade
+                : fields.complexity;
           }
           if (fields.cor !== undefined || fields.color !== undefined) {
-            patch.cor = fields.cor !== undefined ? fields.cor : (fields.color ?? null);
+            patch.cor = stringOpcionalOuNula(
+              fields.cor !== undefined ? fields.cor : (fields.color ?? null),
+              0,
+              32
+            );
           }
-          if (fields.data_vencimento !== undefined || fields.due_date !== undefined) {
-            patch.data_vencimento =
+          if (
+            fields.data_vencimento !== undefined ||
+            fields.due_date !== undefined
+          ) {
+            patch.data_vencimento = stringOpcionalOuNula(
               fields.data_vencimento !== undefined
                 ? fields.data_vencimento
-                : (fields.due_date ?? null);
+                : (fields.due_date ?? null),
+              10
+            );
           }
           if (fields.posicao !== undefined || fields.position !== undefined) {
-            patch.posicao =
-              fields.posicao !== undefined ? fields.posicao : fields.position;
+            patch.posicao = Math.max(
+              0,
+              Math.round(
+                Number(
+                  fields.posicao !== undefined
+                    ? fields.posicao
+                    : fields.position
+                )
+              )
+            );
+          }
+          if (fields.id_projeto !== undefined) {
+            patch.id_projeto = stringOpcionalOuNula(fields.id_projeto, 1, 128);
+          }
+          if (fields.horas_estimadas !== undefined) {
+            patch.horas_estimadas = Math.max(
+              0,
+              Math.min(100000, Number(fields.horas_estimadas))
+            );
+          }
+          if (fields.fora_escopo !== undefined) {
+            patch.fora_escopo = Boolean(fields.fora_escopo);
+          }
+          if (fields.origem !== undefined) {
+            patch.origem = fields.origem;
+          }
+          if (fields.visivel_cliente !== undefined) {
+            patch.visivel_cliente = Boolean(fields.visivel_cliente);
+          }
+          if (fields.aprovacao_cliente !== undefined) {
+            patch.aprovacao_cliente = fields.aprovacao_cliente;
           }
 
           const rawRespIds =
@@ -525,20 +648,29 @@ export function criarModuloCartoes() {
               : fields.assignee_id;
 
           if (rawRespIds !== undefined) {
-            patch.ids_responsaveis = rawRespIds ? rawRespIds.map(String) : [];
+            patch.ids_responsaveis = rawRespIds
+              ? rawRespIds.map(String).filter(Boolean)
+              : [];
           } else if (singleRespId !== undefined) {
             patch.ids_responsaveis = singleRespId ? [String(singleRespId)] : [];
           }
 
-          await updateDoc(doc(firestore, COLECOES_FIRESTORE.CARTOES, id), patch);
+          await updateDoc(
+            doc(firestore, COLECOES_FIRESTORE.CARTOES, id),
+            sanitizarObjetoFirestore(patch)
+          );
           return { id, ...patch };
         },
         onMutate: async ({ id, fields }) => {
           const cardsKey = ["cards", user?.uid];
           const previous = queryClient.getQueryData<CardWithAssignee[]>(cardsKey);
-          const previousSingle = queryClient.getQueryData<CardWithAssignee>(["card", id]);
+          const previousSingle = queryClient.getQueryData<CardWithAssignee>([
+            "card",
+            id,
+          ]);
 
-          const currentCard = previous?.find((c) => c.id === id) ?? previousSingle;
+          const currentCard =
+            previous?.find((c) => c.id === id) ?? previousSingle;
           const prevCol = currentCard?.coluna ?? currentCard?.column;
           const nextCol = fields.coluna ?? fields.column;
 
@@ -568,16 +700,11 @@ export function criarModuloCartoes() {
           let responsaveisList: any = undefined;
 
           if (rawRespIds !== undefined) {
-            const metaMap = carregarMetadadosLocais();
-            metaMap[id] = {
-              ...(metaMap[id] ?? {}),
-              assignee_ids: rawRespIds ? rawRespIds.map(String) : [],
-            };
-            salvarMetadadosLocais(metaMap);
-
             responsaveisList = (rawRespIds ?? [])
               .map((rId) => {
-                const found = teamMembers.find((m) => String(m.id) === String(rId));
+                const found = teamMembers.find(
+                  (m) => String(m.id) === String(rId)
+                );
                 return found
                   ? {
                       id: String(found.id),
@@ -595,7 +722,9 @@ export function criarModuloCartoes() {
             newRespId = respObj ? respObj.id : null;
           } else if (newRespId !== undefined) {
             if (newRespId) {
-              const found = teamMembers.find((m) => String(m.id) === String(newRespId));
+              const found = teamMembers.find(
+                (m) => String(m.id) === String(newRespId)
+              );
               if (found) {
                 respObj = {
                   id: String(found.id),
@@ -617,7 +746,9 @@ export function criarModuloCartoes() {
             }
           }
 
-          const aplicarPatchOtimista = (card: CardWithAssignee): CardWithAssignee => {
+          const aplicarPatchOtimista = (
+            card: CardWithAssignee
+          ): CardWithAssignee => {
             const updated: any = { ...card, ...fields };
             if (rawRespIds !== undefined) {
               const idsStr = (rawRespIds ?? []).map(String);
@@ -718,30 +849,37 @@ export function criarModuloCartoes() {
             throw new Error("Usuário não autenticado.");
           }
 
-          // Exclusão em cascata atômica (writeBatch em chunks) de comentários, checklists, itens e cartão
-          const [comentariosSnap, checklistsSnap, itensByCardSnap] = await Promise.all([
-            getDocs(
-              query(
-                collection(firestore, COLECOES_FIRESTORE.COMENTARIOS),
-                where("id_usuario", "==", user.uid),
-                where("id_cartao", "==", id)
-              )
-            ),
-            getDocs(
-              query(
-                collection(firestore, COLECOES_FIRESTORE.CHECKLISTS),
-                where("id_usuario", "==", user.uid),
-                where("id_cartao", "==", id)
-              )
-            ),
-            getDocs(
-              query(
-                collection(firestore, COLECOES_FIRESTORE.ITENS_CHECKLIST),
-                where("id_usuario", "==", user.uid),
-                where("id_cartao", "==", id)
-              )
-            ),
-          ]);
+          const [comentariosSnap, checklistsSnap, itensByCardSnap, registrosSnap] =
+            await Promise.all([
+              getDocs(
+                query(
+                  collection(firestore, COLECOES_FIRESTORE.COMENTARIOS),
+                  where("id_usuario", "==", user.uid),
+                  where("id_cartao", "==", id)
+                )
+              ),
+              getDocs(
+                query(
+                  collection(firestore, COLECOES_FIRESTORE.CHECKLISTS),
+                  where("id_usuario", "==", user.uid),
+                  where("id_cartao", "==", id)
+                )
+              ),
+              getDocs(
+                query(
+                  collection(firestore, COLECOES_FIRESTORE.ITENS_CHECKLIST),
+                  where("id_usuario", "==", user.uid),
+                  where("id_cartao", "==", id)
+                )
+              ),
+              getDocs(
+                query(
+                  collection(firestore, COLECOES_FIRESTORE.REGISTROS_TEMPO),
+                  where("id_usuario", "==", user.uid),
+                  where("id_cartao", "==", id)
+                )
+              ),
+            ]);
 
           const refsPorCaminho = new Map<string, DocumentReference>();
           const adicionarRef = (ref: DocumentReference) => {
@@ -750,8 +888,8 @@ export function criarModuloCartoes() {
 
           comentariosSnap.docs.forEach((d) => adicionarRef(d.ref));
           itensByCardSnap.docs.forEach((d) => adicionarRef(d.ref));
+          registrosSnap.docs.forEach((d) => adicionarRef(d.ref));
 
-          // Garante exclusão também de itens legados vinculados por id_checklist
           for (const chkDoc of checklistsSnap.docs) {
             adicionarRef(chkDoc.ref);
             const itensChkSnap = await getDocs(
@@ -765,19 +903,16 @@ export function criarModuloCartoes() {
           }
 
           adicionarRef(doc(firestore, COLECOES_FIRESTORE.CARTOES, id));
-          await excluirDocumentosEmLote(firestore, Array.from(refsPorCaminho.values()));
+          await excluirDocumentosEmLote(
+            firestore,
+            Array.from(refsPorCaminho.values())
+          );
 
-          // Limpa listas de verificação e metadados locais do cartão
           try {
             const chkMap = carregarChecklistsLocais();
             if (chkMap[id]) {
               delete chkMap[id];
               salvarChecklistsLocais(chkMap);
-            }
-            const metaMap = carregarMetadadosLocais();
-            if (metaMap[id]) {
-              delete metaMap[id];
-              salvarMetadadosLocais(metaMap);
             }
           } catch {
             /* erro silencioso ao limpar cache local do cartão excluído */
@@ -789,10 +924,15 @@ export function criarModuloCartoes() {
           await queryClient.cancelQueries({ queryKey: ["card", id] });
 
           const previous = queryClient.getQueryData<CardWithAssignee[]>(cardsKey);
-          const previousSingle = queryClient.getQueryData<CardWithAssignee>(["card", id]);
+          const previousSingle = queryClient.getQueryData<CardWithAssignee>([
+            "card",
+            id,
+          ]);
           const cardParaExcluir =
-            previous?.find((c) => String(c.id) === String(id)) ?? previousSingle;
-          const deletedTitle = cardParaExcluir?.titulo ?? cardParaExcluir?.title ?? null;
+            previous?.find((c) => String(c.id) === String(id)) ??
+            previousSingle;
+          const deletedTitle =
+            cardParaExcluir?.titulo ?? cardParaExcluir?.title ?? null;
 
           if (previous) {
             queryClient.setQueryData<CardWithAssignee[]>(
@@ -832,6 +972,7 @@ export function criarModuloCartoes() {
         },
         onSettled: (_data, _error, id) => {
           queryClient.invalidateQueries({ queryKey: ["cards"] });
+          queryClient.invalidateQueries({ queryKey: ["registros-tempo"] });
           if (id) {
             queryClient.removeQueries({ queryKey: ["card", id] });
             queryClient.removeQueries({ queryKey: ["comments", id] });
@@ -862,10 +1003,14 @@ export function criarModuloCartoes() {
             const fatia = reordered.slice(i, i + TAMANHO_LOTE);
             const batch = writeBatch(firestore);
             for (const c of fatia) {
-              const ref = doc(firestore, COLECOES_FIRESTORE.CARTOES, String(c.id));
+              const ref = doc(
+                firestore,
+                COLECOES_FIRESTORE.CARTOES,
+                String(c.id)
+              );
               batch.update(ref, {
-                coluna: c.coluna ?? c.column,
-                posicao: c.posicao ?? c.position,
+                coluna: String(c.coluna ?? c.column),
+                posicao: Math.max(0, Math.round(Number(c.posicao ?? c.position ?? 0))),
                 atualizado_em: nowIso,
               });
             }
@@ -914,7 +1059,7 @@ export function criarModuloCartoes() {
               previous.map((c) => {
                 const update = reorderMap.get(c.id);
                 if (!update) return c;
-                const nextCol = update.coluna ?? update.column ?? c.coluna;
+                const nextCol = (update.coluna ?? update.column ?? c.coluna) as ColumnId;
                 const nextPos = update.posicao ?? update.position ?? c.posicao;
                 return {
                   ...c,

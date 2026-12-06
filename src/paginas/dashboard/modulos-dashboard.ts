@@ -1,6 +1,8 @@
 // Seções do dashboard que podem ser exibidas/ocultadas pela aba lateral
 
 export interface ModulosVisiveisDashboard {
+  // Visão FMS (Projetos & Clientes)
+  executivoFms: boolean;
   // Visão geral
   indicadores: boolean;
   situacao: boolean;
@@ -16,6 +18,7 @@ export interface ModulosVisiveisDashboard {
 }
 
 export const MODULOS_PADRAO: ModulosVisiveisDashboard = {
+  executivoFms: true,
   indicadores: true,
   situacao: true,
   sla: true,
@@ -33,14 +36,20 @@ export const GRUPOS_MODULOS: Array<{
   itens: Array<{ chave: keyof ModulosVisiveisDashboard; label: string }>;
 }> = [
   {
-    titulo: 'Visão geral',
+    titulo: 'Projetos & Clientes',
+    itens: [
+      { chave: 'executivoFms', label: 'Resumo Executivo FMS' },
+    ],
+  },
+  {
+    titulo: 'Tarefas & Entregáveis',
     itens: [
       { chave: 'indicadores', label: 'Indicadores' },
       { chave: 'situacao', label: 'Situação' },
-      { chave: 'sla', label: 'SLA' },
+      { chave: 'sla', label: 'Aderência ao Prazo' },
       { chave: 'responsaveis', label: 'Por responsável' },
       { chave: 'tempoMedio', label: 'Tempo médio' },
-      { chave: 'criticas', label: 'Críticas' },
+      { chave: 'criticas', label: 'Tarefas críticas' },
     ],
   },
   {
@@ -48,7 +57,7 @@ export const GRUPOS_MODULOS: Array<{
     itens: [
       { chave: 'fluxoSemanal', label: 'Criadas × concluídas' },
       { chave: 'backlog', label: 'Backlog' },
-      { chave: 'slaSemanal', label: 'SLA por semana' },
+      { chave: 'slaSemanal', label: 'Prazo por semana' },
       { chave: 'idadeAbertas', label: 'Idade das abertas' },
     ],
   },

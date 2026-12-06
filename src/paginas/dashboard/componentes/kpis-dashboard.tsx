@@ -55,7 +55,7 @@ export function KpisDashboard({ metricas, metricasSla }: PropsKpisDashboard) {
         cor={CORES_DASHBOARD.atrasado}
         destaque={metricas.atrasadas > 0}
       />
-      <Kpi label="SLA" valor={`${formatarNumero(taxa)}%`}>
+      <Kpi label="No Prazo" valor={`${formatarNumero(taxa)}%`}>
         <div className="sgdi-dash-meta" title={`${formatarNumero(taxa, 1)}% · meta ${META_SLA}%`}>
           <div style={{ width: `${Math.min(100, taxa)}%`, backgroundColor: corSla }} />
           <span style={{ left: `${META_SLA}%` }} />

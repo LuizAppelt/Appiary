@@ -99,6 +99,17 @@ describe('Exportador Dashboard - Apenas Demandas Atrasadas', () => {
       expect(atrasadas.length).toBe(1);
       expect(atrasadas[0].id).toBe(102);
     });
+
+    it('deve incluir tarefas atrasadas marcadas como fora_escopo no filtro de atrasadas', () => {
+      const atrasadaForaEscopo: CartaoComResponsavel = {
+        ...mockCartoes[1],
+        id: 103,
+        titulo: 'Ajuste fora do escopo atrasado',
+        fora_escopo: true,
+      };
+      const atrasadas = extrairDemandasAtrasadas([...mockCartoes, atrasadaForaEscopo]);
+      expect(atrasadas.map((c) => c.id)).toEqual([102, 103]);
+    });
   });
 
   describe('exportarExcelDashboard', () => {

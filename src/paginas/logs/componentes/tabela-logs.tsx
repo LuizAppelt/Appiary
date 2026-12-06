@@ -12,8 +12,12 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconFileSearch,
+  IconSparkles,
+  IconBrandGithub,
+  IconMail,
 } from '@tabler/icons-react';
-import type { LogAuditoria, TipoAcaoAuditoria } from '@/tipos/auditoria';
+import type { LogAuditoria } from '@/tipos/auditoria';
+import type { TipoAcaoAuditoriaFms } from '@/lib/auditoria/servico-auditoria';
 import { Avatar, AvatarFallback } from '@/componentes/ui/avatar';
 import { Button } from '@/componentes/base/botao';
 
@@ -25,7 +29,7 @@ interface PropsTabelaLogs {
 
 const ITENS_POR_PAGINA = 20;
 
-function BadgeAcao({ acao }: { acao: TipoAcaoAuditoria }) {
+function BadgeAcao({ acao }: { acao: TipoAcaoAuditoriaFms | string }) {
   switch (acao) {
     case 'CRIACAO':
       return (
@@ -81,6 +85,27 @@ function BadgeAcao({ acao }: { acao: TipoAcaoAuditoria }) {
         <span className="sgdi-badge-acao sgdi-badge-acesso">
           <IconLogin className="size-3" />
           Acesso
+        </span>
+      );
+    case 'IA_PLANEJAMENTO':
+      return (
+        <span className="sgdi-badge-acao sgdi-badge-atualizacao">
+          <IconSparkles className="size-3" />
+          Planejamento IA
+        </span>
+      );
+    case 'SYNC_GITHUB':
+      return (
+        <span className="sgdi-badge-acao sgdi-badge-movimentacao">
+          <IconBrandGithub className="size-3" />
+          Sync GitHub
+        </span>
+      );
+    case 'ENVIO_EMAIL':
+      return (
+        <span className="sgdi-badge-acao sgdi-badge-status">
+          <IconMail className="size-3" />
+          Envio E-mail
         </span>
       );
     default:

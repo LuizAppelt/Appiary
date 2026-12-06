@@ -37,7 +37,7 @@ export function ListaCriticas({ demandasCriticas }: PropsListaCriticas) {
 
   return (
     <PainelDashboard
-      titulo="Críticas"
+      titulo="Tarefas críticas"
       extra={
         total > LIMITE_INICIAL && (
           <button
@@ -67,8 +67,13 @@ export function ListaCriticas({ demandasCriticas }: PropsListaCriticas) {
                   className="sgdi-dash-critica"
                   title={item.textoPrazo}
                 >
-                  <span className="flex-1 min-w-0 truncate font-medium text-foreground">
-                    {item.cartao.titulo}
+                  <span className="flex-1 min-w-0 truncate font-medium text-foreground flex items-center gap-1.5">
+                    <span className="truncate">{item.cartao.titulo}</span>
+                    {item.cartao.fora_escopo && (
+                      <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-red-500/15 text-red-600 dark:text-red-400 shrink-0">
+                        Fora do escopo
+                      </span>
+                    )}
                   </span>
                   <span className="sgdi-dash-critica-resp truncate text-muted-foreground">
                     {nomeResponsavel(item)}

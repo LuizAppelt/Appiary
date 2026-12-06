@@ -1,4 +1,21 @@
-import { describe, it, expect } from "vitest";
+// @vitest-environment jsdom
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, cleanup } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+vi.mock("@/lib/autenticacao/provedor-autenticacao", () => ({
+  AuthProvider: ({ children }: { children: React.ReactNode }) => children,
+  useAuth: () => ({
+    usuario: null,
+    user: null,
+    carregando: false,
+    loading: false,
+  }),
+}));
+
+vi.mock("@/paginas/autenticacao", () => ({
+  default: () => <div data-testid="pagina-login-fms">Tela de Login</div>,
+}));
 
 describe("SGDI Dashboard - Suíte de Testes", () => {
   it("deve carregar o ambiente e validar a sanidade do projeto", () => {
@@ -403,6 +420,30 @@ describe("SGDI Dashboard - Suíte de Testes", () => {
       fakeLocalStorage.removeItem(CHAVE_STORAGE);
       expect(fakeLocalStorage.getItem(CHAVE_STORAGE)).toBeNull();
     });
+  });
+
+  describe("Proteção das Rotas FMS (Etapa 1)", () => {
+    afterEach(() => {
+      cleanup();
+    });
+
+    it.each(["/clientes", "/projetos", "/contratos", "/templates"])(
+      "deve redirecionar a rota protegida %s para login quando não autenticado",
+      async (rota) => {
+        const { RotasApp } = await import("./App");
+
+        render(
+          <MemoryRouter initialEntries={[rota]}>
+            <RotasApp />
+          </MemoryRouter>
+        );
+
+        const telaLogin = await screen.findByTestId("pagina-login-fms");
+        expect(telaLogin).toBeDefined();
+        expect(telaLogin.textContent).toContain("Tela de Login");
+      },
+      15000
+    );
   });
 });
 

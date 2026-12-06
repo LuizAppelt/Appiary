@@ -60,7 +60,7 @@ export function CargaResponsaveis({
               <BarraEmpilhada
                 escala={escala}
                 segmentos={[
-                  { label: 'Fora do SLA', valor: totalNaoAtribuidas, cor: CORES_DASHBOARD.foraDoSla },
+                  { label: 'Sem responsável', valor: totalNaoAtribuidas, cor: CORES_DASHBOARD.foraDoSla },
                 ]}
               />
               <b className="tabular-nums text-foreground">{totalNaoAtribuidas}</b>

@@ -46,45 +46,45 @@ Qualquer sessão futura (humana ou IA) **DEVE** respeitar estas 10 regras:
 ### 0.4 Rastreador de Progresso das Etapas
 > **Instrução para futuras sessões:** marque `[x]` conforme concluir e validar cada entrega (com testes verdes).
 
-- **Etapa 0 — Migração de Infraestrutura para Firebase (Pré-requisito Concluído/Em curso)**
+- **Etapa 0 — Migração de Infraestrutura para Firebase (Concluída)**
   - [x] Arquitetura Firebase + contrato canônico (`ARQUITETURA_FIREBASE.md`, `firebase.json`, `firestore.indexes.json`, `storage.rules`, `.env.example`, `api_sgdi/.env.example`)
-  - [ ] Security Rules do Cloud Firestore (`firestore.rules`) com isolamento `request.auth.uid` e bloqueio de coleções backend-only
-  - [ ] Migração do Frontend (`firebase` SDK Web, `FirebaseDataProvider` com `onSnapshot`, `ProvedorAutenticacao` Firebase Auth)
-  - [ ] Migração do Backend `api_sgdi/` (`firebase-admin`, `autenticarJwtFirebase` + `autenticarApiKey` preservado, serviços Firestore)
+  - [x] Security Rules do Cloud Firestore (`firestore.rules`) com isolamento `request.auth.uid` e bloqueio de coleções backend-only
+  - [x] Migração do Frontend (`firebase` SDK Web, `FirebaseDataProvider` com `onSnapshot`, `ProvedorAutenticacao` Firebase Auth)
+  - [x] Migração do Backend `api_sgdi/` (`firebase-admin`, `autenticarJwtFirebase` + `autenticarApiKey` preservado, serviços Firestore)
 
 - **Etapa 1 — Fundação FMS**
-  - [ ] Modelo Firestore FMS (`clientes`, `projetos`, `templates`, `contratos`, `registros_tempo`, `anexos`, campos FMS em `usuarios`/`cartoes`/`comentarios`, `firestore.rules`, `firestore.indexes.json`, `storage.rules` progressivo)
-  - [ ] Migração do cronômetro de `localStorage` para `registros_tempo` no Firestore + `use-cronometro.ts`
-  - [ ] Módulo puro `src/lib/rentabilidade.ts` + `src/lib/interpolador-template.ts` + testes unitários
-  - [ ] Nova navegação Sidebar (`layout-app.tsx` + `sidebar-navegacao.tsx`) e rotas `/clientes`, `/projetos`, `/contratos`, `/templates`
-  - [ ] Hub do Projeto (`/projetos/:projetoId`) com Kanban/Tabela filtrados, colunas customizáveis, `fora_escopo` e Radar de Rentabilidade
-  - [ ] CRUD de Contratos + Templates + exportação PDF vetorial (`@react-pdf/renderer` lazy) + upload opcional em Firebase Storage (`contratos-pdf/{uid}/...`)
-  - [ ] Dashboard FMS + atualização de vocabulário (TI → FMS) + middleware `autenticarJwtFirebase` na `api_sgdi/`
-  - [ ] Baseline verde: `npm run build`, `npm run lint`, `npm test`, `npm run api:test`
+  - [x] Modelo Firestore FMS (`clientes`, `projetos`, `templates`, `contratos`, `registros_tempo`, `anexos`, campos FMS em `usuarios`/`cartoes`/`comentarios`, `firestore.rules`, `firestore.indexes.json`, `storage.rules` progressivo)
+  - [x] Migração do cronômetro de `localStorage` para `registros_tempo` no Firestore + `use-cronometro.ts`
+  - [x] Módulo puro `src/lib/rentabilidade.ts` + `src/lib/interpolador-template.ts` + testes unitários
+  - [x] Nova navegação Sidebar (`layout-app.tsx` + `sidebar-navegacao.tsx`) e rotas `/clientes`, `/projetos`, `/contratos`, `/templates`
+  - [x] Hub do Projeto (`/projetos/:projetoId`) com Kanban/Tabela filtrados, colunas customizáveis, `fora_escopo` e Radar de Rentabilidade
+  - [x] CRUD de Contratos + Templates + exportação PDF vetorial (`@react-pdf/renderer` lazy) + upload opcional em Firebase Storage (`contratos-pdf/{uid}/...`)
+  - [x] Dashboard FMS + atualização de vocabulário (TI → FMS) + middleware `autenticarJwtFirebase` na `api_sgdi/`
+  - [x] Baseline verde: `npm run build`, `npm run lint`, `npm test`, `npm run api:test`
 
 - **Etapa 2 — Inteligência com IA (Gemini API)**
-  - [ ] Infraestrutura IA na `api_sgdi/`: `@google/genai`, `zod`, `express-rate-limit`, `gemini.servico.ts`, `rate-limit-ia.ts`, CORS allowlist
-  - [ ] Persistência atômica `aplicarPlanejamentoIa` via Firestore `writeBatch` / `runTransaction` (`cartoes` com `origem = 'ia'`, `checklists`, `itens_checklist`, `projetos.horas_estimadas`, `logs_auditoria`)
-  - [ ] Endpoints `/api/ia/planejar-projeto` + pós-processador determinístico de datas/horas + UI `ModalPlanejamentoIA` com preview editável
-  - [ ] Endpoints `/api/ia/contrato/entrevista`, `/explicar-clausula`, `/gerar` (JSON + SSE `?stream=true`), `/refinar`
-  - [ ] UI Split-Screen `AssistenteContratoIA` (9 blocos, Modo "Entenda essa cláusula", refinamento com `alerta_risco` e undo, Salvar como Template, Banner de Aviso Legal)
-  - [ ] Swagger `/api/docs` atualizado + testes Vitest com mocks (`$0` em CI)
+  - [x] Infraestrutura IA na `api_sgdi/`: `@google/genai`, `zod`, `express-rate-limit`, `gemini.servico.ts`, `rate-limit-ia.ts`, CORS allowlist
+  - [x] Persistência atômica `aplicarPlanejamentoIa` via Firestore `writeBatch` / `runTransaction` (`cartoes` com `origem = 'ia'`, `checklists`, `itens_checklist`, `projetos.horas_estimadas`, `logs_auditoria`)
+  - [x] Endpoints `/api/ia/planejar-projeto` + pós-processador determinístico de datas/horas + UI `ModalPlanejamentoIA` com preview editável
+  - [x] Endpoints `/api/ia/contrato/entrevista`, `/explicar-clausula`, `/gerar` (JSON + SSE `?stream=true`), `/refinar`
+  - [x] UI Split-Screen `AssistenteContratoIA` (9 blocos, Modo "Entenda essa cláusula", refinamento com `alerta_risco` e undo, Salvar como Template, Banner de Aviso Legal)
+  - [x] Swagger `/api/docs` atualizado + testes Vitest com mocks (`$0` em CI)
 
 - **Etapa 3 — Sincronização com GitHub**
-  - [ ] Fundação compartilhada: `obterFirestore()` (`firebase-admin`), `criptografia.servico.ts` (AES-256-GCM), `req.rawBody` no `app.ts`
-  - [ ] Coleções Backend-Only no Firestore (`integracoes_usuario`, `projeto_integracao_github`, `github_webhook_entregas` bloqueadas via `firestore.rules`, campos GitHub em `projetos`/`cartoes`)
-  - [ ] Conexão Fine-grained PAT + `GET /api/integracoes/status` + endpoints `/api/integracoes/github/*`
-  - [ ] Sync bidirecional (GitHub → SGDI e SGDI → GitHub incluindo lote de tarefas `origem = 'ia'`) + tratamento de ETag `304`, rate limits e conflitos
-  - [ ] Webhook `POST /api/integracoes/github/webhook/:projetoId` (HMAC-SHA256 `timingSafeEqual`, idempotência via `github_webhook_entregas/{delivery_id}` com `create()`, `Closes #N`)
-  - [ ] UI: Aba Integrações em `/settings`, Painel "GitHub & Progresso" no Hub do Projeto e badge `#N` no Kanban
-  - [ ] Testes Vitest + Supertest (`criptografia.test.ts` e `github.test.ts`)
+  - [x] Fundação compartilhada: `obterFirestore()` (`firebase-admin`), `criptografia.servico.ts` (AES-256-GCM), `req.rawBody` no `app.ts`
+  - [x] Coleções Backend-Only no Firestore (`integracoes_usuario`, `projeto_integracao_github`, `github_webhook_entregas` bloqueadas via `firestore.rules`, campos GitHub em `projetos`/`cartoes`)
+  - [x] Conexão Fine-grained PAT + `GET /api/integracoes/status` + endpoints `/api/integracoes/github/*`
+  - [x] Sync bidirecional (GitHub → SGDI e SGDI → GitHub incluindo lote de tarefas `origem = 'ia'`) + tratamento de ETag `304`, rate limits e conflitos
+  - [x] Webhook `POST /api/integracoes/github/webhook/:projetoId` (HMAC-SHA256 `timingSafeEqual`, idempotência via `github_webhook_entregas/{delivery_id}` com `create()`, `Closes #N`)
+  - [x] UI: Aba Integrações em `/settings`, Painel "GitHub & Progresso" no Hub do Projeto e badge `#N` no Kanban
+  - [x] Testes Vitest + Supertest (`criptografia.test.ts` e `github.test.ts`)
 
 - **Etapa 4 — Integração com Gmail**
-  - [ ] Coleção `emails_projetos_vinculos` (Doc ID `{id_usuario}_{gmail_thread_id}`) + presets de templates `tipo = 'email'`
-  - [ ] Fluxo Google OAuth 2.0 server-side (`auth-url`, `callback` → `/settings?aba=integracoes&gmail=conectado`, renovação automática com lock + `GMAIL_REAUTH_NECESSARIA`)
-  - [ ] Endpoints `/api/integracoes/gmail/*` (threads, mensagens MIME, anexos binários, envio RFC 2822/2047 com anexo automático de PDF de contrato, resposta na thread, toggle `UNREAD`)
-  - [ ] UI `src/componentes/emails/` embutida nas abas E-mails de `/clientes/:clienteId` e `/projetos/:projetoId` (sanitização dupla `sanitize-html` + `DOMPurify` + `iframe sandbox`, banner 7 dias Testing)
-  - [ ] Testes Vitest + Supertest (`gmail.test.ts` e `sanitizador-email.test.ts`)
+  - [x] Coleção `emails_projetos_vinculos` (Doc ID `{id_usuario}_{gmail_thread_id}`) + presets de templates `tipo = 'email'`
+  - [x] Fluxo Google OAuth 2.0 server-side (`auth-url`, `callback` → `/settings?aba=integracoes&gmail=conectado`, renovação automática com lock + `GMAIL_REAUTH_NECESSARIA`)
+  - [x] Endpoints `/api/integracoes/gmail/*` (threads, mensagens MIME, anexos binários, envio RFC 2822/2047 com anexo automático de PDF de contrato, resposta na thread, toggle `UNREAD`)
+  - [x] UI `src/componentes/emails/` embutida nas abas E-mails de `/clientes/:clienteId` e `/projetos/:projetoId` (sanitização dupla `sanitize-html` + `DOMPurify` + `iframe sandbox`, banner 7 dias Testing)
+  - [x] Testes Vitest + Supertest (`gmail.test.ts` e `sanitizador-email.test.ts`)
 
 - **Fase 2 — Backlog Futuro (Pós-MVP)**
   - [ ] Portal do Cliente (`/portal/:token`) via endpoints `api_sgdi/` com `firebase-admin` filtrando por `token_portal` + `visivel_cliente = true`
