@@ -109,7 +109,21 @@ const App = () => (
       <BrowserRouter>
         <RotasApp />
       </BrowserRouter>
-      <Toaster />
+      <Toaster
+        position="bottom-right"
+        richColors
+        closeButton
+        toastOptions={{
+          style: {
+            background: 'var(--color-popover)',
+            color: 'var(--color-popover-foreground)',
+            border: 'none',
+            boxShadow: 'var(--shadow-popover)',
+            borderRadius: 'var(--radius)',
+            fontFamily: 'inherit',
+          },
+        }}
+      />
     </AuthProvider>
   </QueryClientProvider>
 );
