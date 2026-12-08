@@ -7,17 +7,19 @@
   flex-direction: column;
   justify-content: space-between;
   gap: 0.875rem;
-  border-radius: var(--radius);
-  border: 1px solid var(--color-border);
+  border-radius: calc(var(--radius) + 0.125rem);
+  border: 0;
+  box-shadow: var(--shadow-card);
   background-color: var(--color-card);
   color: var(--color-card-foreground);
-  padding: 1.125rem 1.25rem;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  padding: 1.25rem 1.375rem;
+  transition: box-shadow var(--duration-normal) var(--ease-out), transform var(--duration-fast) var(--ease-out);
 }
 
-.fms-projeto-card:hover {
-  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+@media (hover: hover) {
+  .fms-projeto-card:hover {
+    box-shadow: var(--shadow-card-hover);
+  }
 }
 
 /* Selo Radar de Rentabilidade */

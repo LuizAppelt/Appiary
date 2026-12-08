@@ -6,15 +6,11 @@
   display: flex;
   flex-direction: column;
   border-radius: calc(var(--radius) + 0.125rem);
-  border: 1px solid var(--color-border);
+  border: 0;
   background-color: var(--color-card);
   color: var(--color-card-foreground);
-  box-shadow: 0 4px 20px rgba(59, 33, 27, 0.06);
+  box-shadow: var(--shadow-card);
   overflow: hidden;
-}
-
-.dark .appiary-mail-window {
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
 }
 
 .appiary-mail-header {
