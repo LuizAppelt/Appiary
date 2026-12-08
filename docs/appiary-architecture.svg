@@ -1,0 +1,303 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 816" width="1280" height="816" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">Arquitetura do Appiary (SGDI Freela)</title>
+  <desc id="desc">Diagrama arquitetural editorial do Appiary mostrando Frontend SPA React/Vite, Firebase Cloud (Auth, Firestore, Storage, Hosting), Backend REST Express api_sgdi com segurança em camadas e APIs externas (Gemini, GitHub, Gmail).</desc>
+
+  <defs>
+    <style>
+      .bg { fill: #FAF9F6; }
+      .frame { stroke: #E2DFD7; stroke-width: 1; }
+      .zone { fill: #F4F2EC; stroke: #E2DFD7; stroke-width: 1; }
+      .card { fill: #FFFFFF; stroke: #DDD9CE; stroke-width: 1; }
+      .card-accent { fill: #FDF6E7; stroke: #C86F29; stroke-width: 1.25; }
+      .pill { fill: #FFFFFF; stroke: #DDD9CE; stroke-width: 1; }
+      .pill-accent { fill: #FDF6E7; stroke: #C86F29; stroke-width: 1; }
+      .chip { fill: #FAF9F6; stroke: #DDD9CE; stroke-width: 1; }
+
+      .eyebrow {
+        font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace;
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.11em;
+        fill: #78736A;
+      }
+      .title {
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 24px;
+        font-weight: 400;
+        fill: #1C1917;
+      }
+      .title-accent {
+        font-family: Georgia, 'Times New Roman', serif;
+        font-style: italic;
+        font-size: 24px;
+        fill: #C86F29;
+      }
+      .zone-title {
+        font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        fill: #57534E;
+      }
+      .card-title {
+        font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+        font-size: 13.5px;
+        font-weight: 600;
+        fill: #1C1917;
+      }
+      .card-title-accent {
+        font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+        font-size: 13.5px;
+        font-weight: 600;
+        fill: #9A4E15;
+      }
+      .card-sub {
+        font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace;
+        font-size: 10.5px;
+        fill: #57534E;
+      }
+      .card-note {
+        font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+        font-size: 11px;
+        fill: #78716C;
+      }
+      .edge-label {
+        font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace;
+        font-size: 9.5px;
+        font-weight: 500;
+        fill: #44403C;
+      }
+      .edge-label-accent {
+        font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace;
+        font-size: 9.5px;
+        font-weight: 600;
+        fill: #9A4E15;
+      }
+      .legend-text {
+        font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+        font-size: 11px;
+        fill: #57534E;
+      }
+      .footer-text {
+        font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace;
+        font-size: 10px;
+        fill: #8C857B;
+      }
+      .line { stroke: #78716C; stroke-width: 1.25; }
+      .line-accent { stroke: #C86F29; stroke-width: 1.4; }
+      .line-dashed { stroke: #78716C; stroke-width: 1.25; stroke-dasharray: 4 3; }
+    </style>
+
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#78716C" />
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#C86F29" />
+    </marker>
+  </defs>
+
+  <!-- Outer Editorial Canvas -->
+  <rect x="0.5" y="0.5" width="1279" height="815" rx="10" class="bg frame" />
+
+  <!-- Header -->
+  <text x="48" y="42" class="eyebrow">ARCHITECTURE OVERVIEW · APPIARY (SGDI FREELA)</text>
+  <text x="48" y="74" class="title">Arquitetura do Appiary — <tspan class="title-accent">Firebase + Express API</tspan></text>
+
+  <!-- Minimal Legend -->
+  <g transform="translate(838, 48)">
+    <rect x="0" y="0" width="12" height="12" rx="3" class="card-accent" />
+    <text x="18" y="10" class="legend-text">Núcleo &amp; Segurança</text>
+
+    <rect x="136" y="0" width="12" height="12" rx="3" class="card" />
+    <text x="154" y="10" class="legend-text">Módulos / Serviços</text>
+
+    <line x1="274" y1="6" x2="298" y2="6" class="line" marker-end="url(#arrow)" />
+    <text x="306" y="10" class="legend-text">Tempo real / REST</text>
+  </g>
+  <line x1="48" y1="92" x2="1232" y2="92" stroke="#E2DFD7" stroke-width="1" />
+
+  <!-- ===================================================================== -->
+  <!-- LAYER 01: FRONTEND SPA                                                -->
+  <!-- ===================================================================== -->
+  <g id="layer-frontend">
+    <rect x="48" y="110" width="1184" height="158" rx="10" class="zone" />
+    <text x="66" y="132" class="zone-title">01 · FRONTEND SPA — REACT 18 + VITE + TYPESCRIPT (:8080)</text>
+
+    <!-- Card 1: FirebaseDataProvider (Focal Accent) -->
+    <rect x="66" y="146" width="272" height="106" rx="8" class="card-accent" />
+    <text x="82" y="170" class="card-title-accent">FirebaseDataProvider</text>
+    <text x="82" y="191" class="card-sub">TanStack Query v5 · onSnapshot</text>
+    <text x="82" y="210" class="card-sub">Auth: Email · Google · GitHub</text>
+    <text x="82" y="232" class="card-note">writeBatch atômico · Bearer ID Token</text>
+
+    <!-- Card 2: Core FMS -->
+    <rect x="358" y="146" width="272" height="106" rx="8" class="card" />
+    <text x="374" y="170" class="card-title">Core FMS &amp; Operação</text>
+    <text x="374" y="191" class="card-sub">Dashboard · Clientes · Projetos</text>
+    <text x="374" y="210" class="card-sub">Kanban (@dnd-kit) · Cronômetro</text>
+    <text x="374" y="232" class="card-note">Radar de Rentabilidade · Auditoria</text>
+
+    <!-- Card 3: Contratos & PDF -->
+    <rect x="650" y="146" width="272" height="106" rx="8" class="card" />
+    <text x="666" y="170" class="card-title">Contratos, Templates &amp; PDF</text>
+    <text x="666" y="191" class="card-sub">Interpolador {{variáveis}}</text>
+    <text x="666" y="210" class="card-sub">Editor Markdown + Preview Vivo</text>
+    <text x="666" y="232" class="card-note">@react-pdf/renderer (chunk lazy)</text>
+
+    <!-- Card 4: UI IA, GitHub & Gmail -->
+    <rect x="942" y="146" width="272" height="106" rx="8" class="card" />
+    <text x="958" y="170" class="card-title">UI IA, GitHub &amp; Gmail</text>
+    <text x="958" y="191" class="card-sub">Planejador IA · Contratos (SSE)</text>
+    <text x="958" y="210" class="card-sub">Painel GitHub · Badges #N</text>
+    <text x="958" y="232" class="card-note">Central Gmail (DOMPurify + iframe)</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- CONNECTORS: FRONTEND -> FIREBASE & BACKEND                            -->
+  <!-- ===================================================================== -->
+  <!-- Frontend Provider <-> Firebase Cloud -->
+  <line x1="202" y1="252" x2="202" y2="328" class="line-accent" marker-start="url(#arrow-accent)" marker-end="url(#arrow-accent)" />
+  <rect x="92" y="280" width="220" height="22" rx="11" class="pill-accent" />
+  <text x="202" y="294" text-anchor="middle" class="edge-label-accent">ID Token · onSnapshot · Rules O(1)</text>
+
+  <!-- Frontend IA/GitHub/Gmail <-> Backend Express -->
+  <line x1="1078" y1="252" x2="1078" y2="328" class="line" marker-start="url(#arrow)" marker-end="url(#arrow)" />
+  <rect x="960" y="280" width="236" height="22" rx="11" class="pill" />
+  <text x="1078" y="294" text-anchor="middle" class="edge-label">HTTPS Bearer JWT · SSE (?stream=true)</text>
+
+  <!-- ===================================================================== -->
+  <!-- LAYER 02 (LEFT): FIREBASE CLOUD                                       -->
+  <!-- ===================================================================== -->
+  <g id="layer-firebase">
+    <rect x="48" y="330" width="564" height="244" rx="10" class="zone" />
+    <text x="66" y="352" class="zone-title">02 · FIREBASE CLOUD — SPARK / BLAZE PROGRESSIVO</text>
+
+    <!-- Firebase Auth -->
+    <rect x="66" y="366" width="255" height="90" rx="8" class="card" />
+    <text x="82" y="390" class="card-title">Firebase Authentication</text>
+    <text x="82" y="410" class="card-sub">E-mail/Senha · Google · GitHub</text>
+    <text x="82" y="432" class="card-note">ID Tokens JWT · Sync usuarios/{uid}</text>
+
+    <!-- Cloud Firestore (Focal Accent) -->
+    <rect x="339" y="366" width="255" height="90" rx="8" class="card-accent" />
+    <text x="355" y="390" class="card-title-accent">Cloud Firestore (16 coleções)</text>
+    <text x="355" y="410" class="card-sub">firestore.rules O(1) · 50 índices</text>
+    <text x="355" y="432" class="card-note">id_usuario == uid · logs append-only</text>
+
+    <!-- Coleções Backend-Only -->
+    <rect x="66" y="470" width="255" height="86" rx="8" class="card" />
+    <text x="82" y="494" class="card-title">Coleções Backend-Only</text>
+    <text x="82" y="514" class="card-sub">allow read, write: if false;</text>
+    <text x="82" y="535" class="card-note">integracoes_usuario · webhooks</text>
+
+    <!-- Storage & Hosting -->
+    <rect x="339" y="470" width="255" height="86" rx="8" class="card" />
+    <text x="355" y="494" class="card-title">Storage &amp; Hosting</text>
+    <text x="355" y="514" class="card-sub">contratos-pdf · entregaveis</text>
+    <text x="355" y="535" class="card-note">storage.rules {uid} · SPA dist/</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- CONNECTOR: BACKEND <-> FIREBASE ADMIN SDK                             -->
+  <!-- ===================================================================== -->
+  <line x1="614" y1="452" x2="666" y2="452" class="line-accent" marker-start="url(#arrow-accent)" marker-end="url(#arrow-accent)" />
+  <rect x="596" y="422" width="88" height="20" rx="10" class="pill-accent" />
+  <text x="640" y="435" text-anchor="middle" class="edge-label-accent">Admin SDK</text>
+
+  <!-- ===================================================================== -->
+  <!-- LAYER 03 (RIGHT): BACKEND REST api_sgdi/                              -->
+  <!-- ===================================================================== -->
+  <g id="layer-backend">
+    <rect x="668" y="330" width="564" height="244" rx="10" class="zone" />
+    <text x="686" y="352" class="zone-title">03 · BACKEND REST api_sgdi/ — EXPRESS + TYPESCRIPT (:3001)</text>
+
+    <!-- Segurança & Middlewares (Focal Accent) -->
+    <rect x="686" y="366" width="255" height="90" rx="8" class="card-accent" />
+    <text x="702" y="390" class="card-title-accent">Segurança &amp; Middlewares</text>
+    <text x="702" y="410" class="card-sub">verifyIdToken · X-API-Key · CORS</text>
+    <text x="702" y="432" class="card-note">AES-256-GCM (AAD) · HMAC · Rate Limit</text>
+
+    <!-- Serviços IA -->
+    <rect x="959" y="366" width="255" height="90" rx="8" class="card" />
+    <text x="975" y="390" class="card-title">Serviços IA (/api/ia/*)</text>
+    <text x="975" y="410" class="card-sub">@google/genai · Zod · SSE</text>
+    <text x="975" y="432" class="card-note">Planejamento · Entrevista 9 Blocos</text>
+
+    <!-- Serviços GitHub -->
+    <rect x="686" y="470" width="255" height="86" rx="8" class="card" />
+    <text x="702" y="494" class="card-title">Serviços GitHub</text>
+    <text x="702" y="514" class="card-sub">Fine-grained PAT · ETag 304</text>
+    <text x="702" y="535" class="card-note">Sync bidirecional · Webhook HMAC</text>
+
+    <!-- Serviços Gmail & Swagger -->
+    <rect x="959" y="470" width="255" height="86" rx="8" class="card" />
+    <text x="975" y="494" class="card-title">Serviços Gmail &amp; Docs</text>
+    <text x="975" y="514" class="card-sub">OAuth 2.0 · MIME RFC 2822/2047</text>
+    <text x="975" y="535" class="card-note">sanitize-html · multer · /api/docs</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- CONNECTORS: BACKEND -> EXTERNAL APIS                                  -->
+  <!-- ===================================================================== -->
+  <line x1="766" y1="574" x2="766" y2="634" class="line" marker-start="url(#arrow)" marker-end="url(#arrow)" />
+  <rect x="706" y="593" width="120" height="20" rx="10" class="pill" />
+  <text x="766" y="606" text-anchor="middle" class="edge-label">GEMINI_API_KEY</text>
+
+  <line x1="950" y1="574" x2="950" y2="634" class="line-dashed" marker-start="url(#arrow)" marker-end="url(#arrow)" />
+  <rect x="884" y="593" width="132" height="20" rx="10" class="pill" />
+  <text x="950" y="606" text-anchor="middle" class="edge-label">REST + Webhook</text>
+
+  <line x1="1134" y1="574" x2="1134" y2="634" class="line" marker-start="url(#arrow)" marker-end="url(#arrow)" />
+  <rect x="1064" y="593" width="140" height="20" rx="10" class="pill" />
+  <text x="1134" y="606" text-anchor="middle" class="edge-label">OAuth 2.0 + MIME</text>
+
+  <!-- ===================================================================== -->
+  <!-- LAYER 04 (LEFT): QUALITY & SECURITY SUMMARY                           -->
+  <!-- ===================================================================== -->
+  <g id="layer-quality">
+    <rect x="48" y="636" width="564" height="128" rx="10" class="card" />
+    <text x="66" y="660" class="zone-title">QUALIDADE, TESTES &amp; POSTURA DE SEGURANÇA</text>
+
+    <rect x="66" y="676" width="168" height="70" rx="8" class="chip" />
+    <text x="80" y="700" class="card-title">158 Testes</text>
+    <text x="80" y="718" class="card-sub">Frontend (Vitest)</text>
+    <text x="80" y="734" class="card-note">19 suítes · 0 erros lint</text>
+
+    <rect x="246" y="676" width="168" height="70" rx="8" class="chip" />
+    <text x="260" y="700" class="card-title">63 Testes</text>
+    <text x="260" y="718" class="card-sub">API (Supertest)</text>
+    <text x="260" y="734" class="card-note">9 suítes · $0 em CI</text>
+
+    <rect x="426" y="676" width="168" height="70" rx="8" class="chip" />
+    <text x="440" y="700" class="card-title">Zero Segredos</text>
+    <text x="440" y="718" class="card-sub">100% Server-side</text>
+    <text x="440" y="734" class="card-note">Fail-closed Rules + AAD</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- LAYER 04 (RIGHT): EXTERNAL APIS                                       -->
+  <!-- ===================================================================== -->
+  <g id="layer-external">
+    <rect x="668" y="636" width="564" height="128" rx="10" class="zone" />
+    <text x="686" y="660" class="zone-title">04 · APIS EXTERNAS (CONSUMO EXCLUSIVO SERVER-SIDE)</text>
+
+    <rect x="686" y="676" width="168" height="70" rx="8" class="card" />
+    <text x="700" y="700" class="card-title">Google Gemini API</text>
+    <text x="700" y="718" class="card-sub">@google/genai</text>
+    <text x="700" y="734" class="card-note">Gemini 3.5 / 3.8 Flash</text>
+
+    <rect x="866" y="676" width="168" height="70" rx="8" class="card" />
+    <text x="880" y="700" class="card-title">GitHub REST API</text>
+    <text x="880" y="718" class="card-sub">Issues · PRs · Push</text>
+    <text x="880" y="734" class="card-note">ETag 304 · HMAC-256</text>
+
+    <rect x="1046" y="676" width="168" height="70" rx="8" class="card" />
+    <text x="1060" y="700" class="card-title">Google Gmail API</text>
+    <text x="1060" y="718" class="card-sub">OAuth 2.0 · v1</text>
+    <text x="1060" y="734" class="card-note">Threads · Anexos PDF</text>
+  </g>
+
+  <!-- Footer -->
+  <text x="48" y="794" class="footer-text">Appiary (SGDI Freela) · Arquitetura Editorial · docs/appiary-architecture.svg</text>
+  <text x="1232" y="794" text-anchor="end" class="footer-text">React 18 · Firebase · Express · Gemini · GitHub · Gmail</text>
+</svg>

@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Appiary — Architecture Diagram (PT-BR / EN)</title>
+  <style>
+    :root {
+      --paper: #FAF9F6;
+      --zone: #F4F2EC;
+      --card: #FFFFFF;
+      --border: #DDD9CE;
+      --ink: #1C1917;
+      --muted: #57534E;
+      --subtle: #78716C;
+      --accent: #C86F29;
+      --accent-deep: #9A4E15;
+      --accent-tint: #FDF6E7;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #F0EEE8;
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 28px 18px 40px;
+    }
+
+    .shell {
+      width: 100%;
+      max-width: 1280px;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 18px 28px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .eyebrow {
+      font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.11em;
+      color: var(--subtle);
+      margin-bottom: 4px;
+    }
+
+    h1 {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: 24px;
+      font-weight: 400;
+      color: var(--ink);
+      line-height: 1.2;
+    }
+
+    h1 em {
+      color: var(--accent);
+      font-style: italic;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .lang-toggle {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--card);
+      overflow: hidden;
+    }
+
+    .lang-toggle button {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 6px 12px;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+
+    .lang-toggle button.active {
+      background: var(--accent-tint);
+      color: var(--accent-deep);
+    }
+
+    .hint {
+      font-size: 12px;
+      color: var(--subtle);
+    }
+
+    .canvas-wrap {
+      padding: 18px 20px 10px;
+      overflow-x: auto;
+    }
+
+    svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      min-width: 980px;
+    }
+
+    .node {
+      cursor: pointer;
+      transition: opacity 150ms ease;
+    }
+
+    .node rect {
+      transition: stroke 150ms ease, fill 150ms ease;
+    }
+
+    .node:hover rect,
+    .node.selected rect {
+      stroke: var(--accent);
+      stroke-width: 1.6;
+    }
+
+    .inspector {
+      border-top: 1px solid var(--border);
+      background: var(--card);
+      padding: 18px 28px;
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      gap: 20px;
+      align-items: start;
+      min-height: 104px;
+    }
+
+    @media (max-width: 760px) {
+      .inspector { grid-template-columns: 1fr; gap: 10px; }
+    }
+
+    .inspector-kicker {
+      font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      color: var(--accent-deep);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .inspector-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .inspector-path {
+      font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--subtle);
+      margin-top: 4px;
+    }
+
+    .inspector-body {
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div>
+        <div class="eyebrow" data-i18n="eyebrow">ARCHITECTURE OVERVIEW · APPIARY (SGDI FREELA)</div>
+        <h1 data-i18n-html="title">Arquitetura do Appiary — <em>Firebase + Express API</em></h1>
+      </div>
+      <div class="controls">
+        <span class="hint" data-i18n="hint">Passe o mouse ou clique em um bloco para inspecionar</span>
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button type="button" id="btn-pt" class="active">PT-BR</button>
+          <button type="button" id="btn-en">EN</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="canvas-wrap">
+      <svg viewBox="0 0 1240 690" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Appiary Interactive Architecture">
+        <defs>
+          <style>
+            .zone { fill: #F4F2EC; stroke: #E2DFD7; stroke-width: 1; }
+            .card { fill: #FFFFFF; stroke: #DDD9CE; stroke-width: 1; }
+            .card-accent { fill: #FDF6E7; stroke: #C86F29; stroke-width: 1.25; }
+            .pill { fill: #FFFFFF; stroke: #DDD9CE; stroke-width: 1; }
+            .pill-accent { fill: #FDF6E7; stroke: #C86F29; stroke-width: 1; }
+            .chip { fill: #FAF9F6; stroke: #DDD9CE; stroke-width: 1; }
+            .zone-title { font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; fill: #57534E; }
+            .card-title { font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; font-size: 13.5px; font-weight: 600; fill: #1C1917; }
+            .card-title-accent { font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; font-size: 13.5px; font-weight: 600; fill: #9A4E15; }
+            .card-sub { font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', monospace; font-size: 10.5px; fill: #57534E; }
+            .card-note { font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; font-size: 11px; fill: #78716C; }
+            .edge-label { font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', monospace; font-size: 9.5px; font-weight: 500; fill: #44403C; }
+            .edge-label-accent { font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', monospace; font-size: 9.5px; font-weight: 600; fill: #9A4E15; }
+            .line { stroke: #78716C; stroke-width: 1.25; }
+            .line-accent { stroke: #C86F29; stroke-width: 1.4; }
+            .line-dashed { stroke: #78716C; stroke-width: 1.25; stroke-dasharray: 4 3; }
+          </style>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#78716C" />
+          </marker>
+          <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#C86F29" />
+          </marker>
+        </defs>
+
+        <!-- LAYER 01: FRONTEND SPA -->
+        <rect x="28" y="16" width="1184" height="158" rx="10" class="zone" />
+        <text x="46" y="38" class="zone-title" data-i18n="z1">01 · FRONTEND SPA — REACT 18 + VITE + TYPESCRIPT (:8080)</text>
+
+        <g class="node" data-node="provider" tabindex="0">
+          <rect x="46" y="52" width="272" height="106" rx="8" class="card-accent" />
+          <text x="62" y="76" class="card-title-accent">FirebaseDataProvider</text>
+          <text x="62" y="97" class="card-sub">TanStack Query v5 · onSnapshot</text>
+          <text x="62" y="116" class="card-sub">Auth: Email · Google · GitHub</text>
+          <text x="62" y="138" class="card-note" data-i18n="n_provider_note">writeBatch atômico · Bearer ID Token</text>
+        </g>
+
+        <g class="node" data-node="core_fms" tabindex="0">
+          <rect x="338" y="52" width="272" height="106" rx="8" class="card" />
+          <text x="354" y="76" class="card-title" data-i18n="n_core_t">Core FMS &amp; Operação</text>
+          <text x="354" y="97" class="card-sub" data-i18n="n_core_s1">Dashboard · Clientes · Projetos</text>
+          <text x="354" y="116" class="card-sub" data-i18n="n_core_s2">Kanban (@dnd-kit) · Cronômetro</text>
+          <text x="354" y="138" class="card-note" data-i18n="n_core_note">Radar de Rentabilidade · Auditoria</text>
+        </g>
+
+        <g class="node" data-node="contracts_pdf" tabindex="0">
+          <rect x="630" y="52" width="272" height="106" rx="8" class="card" />
+          <text x="646" y="76" class="card-title" data-i18n="n_pdf_t">Contratos, Templates &amp; PDF</text>
+          <text x="646" y="97" class="card-sub" data-i18n="n_pdf_s1">Interpolador {{variáveis}}</text>
+          <text x="646" y="116" class="card-sub" data-i18n="n_pdf_s2">Editor Markdown + Preview Vivo</text>
+          <text x="646" y="138" class="card-note">@react-pdf/renderer (chunk lazy)</text>
+        </g>
+
+        <g class="node" data-node="integrations_ui" tabindex="0">
+          <rect x="922" y="52" width="272" height="106" rx="8" class="card" />
+          <text x="938" y="76" class="card-title" data-i18n="n_int_t">UI IA, GitHub &amp; Gmail</text>
+          <text x="938" y="97" class="card-sub" data-i18n="n_int_s1">Planejador IA · Contratos (SSE)</text>
+          <text x="938" y="116" class="card-sub" data-i18n="n_int_s2">Painel GitHub · Badges #N</text>
+          <text x="938" y="138" class="card-note">Central Gmail (DOMPurify + iframe)</text>
+        </g>
+
+        <!-- CONNECTORS 01 -> 02/03 -->
+        <line x1="182" y1="158" x2="182" y2="234" class="line-accent" marker-start="url(#arrow-accent)" marker-end="url(#arrow-accent)" />
+        <rect x="72" y="186" width="220" height="22" rx="11" class="pill-accent" />
+        <text x="182" y="200" text-anchor="middle" class="edge-label-accent">ID Token · onSnapshot · Rules O(1)</text>
+
+        <line x1="1058" y1="158" x2="1058" y2="234" class="line" marker-start="url(#arrow)" marker-end="url(#arrow)" />
+        <rect x="940" y="186" width="236" height="22" rx="11" class="pill" />
+        <text x="1058" y="200" text-anchor="middle" class="edge-label">HTTPS Bearer JWT · SSE (?stream=true)</text>
+
+        <!-- LAYER 02: FIREBASE CLOUD -->
+        <rect x="28" y="236" width="564" height="244" rx="10" class="zone" />
+        <text x="46" y="258" class="zone-title" data-i18n="z2">02 · FIREBASE CLOUD — SPARK / BLAZE PROGRESSIVO</text>
+
+        <g class="node" data-node="fb_auth" tabindex="0">
+          <rect x="46" y="272" width="255" height="90" rx="8" class="card" />
+          <text x="62" y="296" class="card-title">Firebase Authentication</text>
+          <text x="62" y="316" class="card-sub">E-mail/Senha · Google · GitHub</text>
+          <text x="62" y="338" class="card-note">ID Tokens JWT · Sync usuarios/{uid}</text>
+        </g>
+
+        <g class="node" data-node="firestore" tabindex="0">
+          <rect x="319" y="272" width="255" height="90" rx="8" class="card-accent" />
+          <text x="335" y="296" class="card-title-accent" data-i18n="n_fs_t">Cloud Firestore (16 coleções)</text>
+          <text x="335" y="316" class="card-sub" data-i18n="n_fs_s1">firestore.rules O(1) · 50 índices</text>
+          <text x="335" y="338" class="card-note">id_usuario == uid · logs append-only</text>
+        </g>
+
+        <g class="node" data-node="backend_only" tabindex="0">
+          <rect x="46" y="376" width="255" height="86" rx="8" class="card" />
+          <text x="62" y="400" class="card-title" data-i18n="n_bo_t">Coleções Backend-Only</text>
+          <text x="62" y="420" class="card-sub">allow read, write: if false;</text>
+          <text x="62" y="441" class="card-note">integracoes_usuario · webhooks</text>
+        </g>
+
+        <g class="node" data-node="storage_hosting" tabindex="0">
+          <rect x="319" y="376" width="255" height="86" rx="8" class="card" />
+          <text x="335" y="400" class="card-title">Storage &amp; Hosting</text>
+          <text x="335" y="420" class="card-sub">contratos-pdf · entregaveis</text>
+          <text x="335" y="441" class="card-note">storage.rules {uid} · SPA dist/</text>
+        </g>
+
+        <!-- CONNECTOR: BACKEND <-> FIREBASE -->
+        <line x1="594" y1="358" x2="646" y2="358" class="line-accent" marker-start="url(#arrow-accent)" marker-end="url(#arrow-accent)" />
+        <rect x="576" y="328" width="88" height="20" rx="10" class="pill-accent" />
+        <text x="620" y="341" text-anchor="middle" class="edge-label-accent">Admin SDK</text>
+
+        <!-- LAYER 03: BACKEND REST -->
+        <rect x="648" y="236" width="564" height="244" rx="10" class="zone" />
+        <text x="666" y="258" class="zone-title">03 · BACKEND REST api_sgdi/ — EXPRESS + TYPESCRIPT (:3001)</text>
+
+        <g class="node" data-node="security_mw" tabindex="0">
+          <rect x="666" y="272" width="255" height="90" rx="8" class="card-accent" />
+          <text x="682" y="296" class="card-title-accent" data-i18n="n_sec_t">Segurança &amp; Middlewares</text>
+          <text x="682" y="316" class="card-sub">verifyIdToken · X-API-Key · CORS</text>
+          <text x="682" y="338" class="card-note">AES-256-GCM (AAD) · HMAC · Rate Limit</text>
+        </g>
+
+        <g class="node" data-node="svc_ia" tabindex="0">
+          <rect x="939" y="272" width="255" height="90" rx="8" class="card" />
+          <text x="955" y="296" class="card-title" data-i18n="n_ia_t">Serviços IA (/api/ia/*)</text>
+          <text x="955" y="316" class="card-sub">@google/genai · Zod · SSE</text>
+          <text x="955" y="338" class="card-note" data-i18n="n_ia_note">Planejamento · Entrevista 9 Blocos</text>
+        </g>
+
+        <g class="node" data-node="svc_github" tabindex="0">
+          <rect x="666" y="376" width="255" height="86" rx="8" class="card" />
+          <text x="682" y="400" class="card-title" data-i18n="n_gh_t">Serviços GitHub</text>
+          <text x="682" y="420" class="card-sub">Fine-grained PAT · ETag 304</text>
+          <text x="682" y="441" class="card-note" data-i18n="n_gh_note">Sync bidirecional · Webhook HMAC</text>
+        </g>
+
+        <g class="node" data-node="svc_gmail" tabindex="0">
+          <rect x="939" y="376" width="255" height="86" rx="8" class="card" />
+          <text x="955" y="400" class="card-title" data-i18n="n_gm_t">Serviços Gmail &amp; Docs</text>
+          <text x="955" y="420" class="card-sub">OAuth 2.0 · MIME RFC 2822/2047</text>
+          <text x="955" y="441" class="card-note">sanitize-html · multer · /api/docs</text>
+        </g>
+
+        <!-- CONNECTORS 03 -> 04 -->
+        <line x1="746" y1="480" x2="746" y2="540" class="line" marker-start="url(#arrow)" marker-end="url(#arrow)" />
+        <rect x="686" y="499" width="120" height="20" rx="10" class="pill" />
+        <text x="746" y="512" text-anchor="middle" class="edge-label">GEMINI_API_KEY</text>
+
+        <line x1="930" y1="480" x2="930" y2="540" class="line-dashed" marker-start="url(#arrow)" marker-end="url(#arrow)" />
+        <rect x="864" y="499" width="132" height="20" rx="10" class="pill" />
+        <text x="930" y="512" text-anchor="middle" class="edge-label">REST + Webhook</text>
+
+        <line x1="1114" y1="480" x2="1114" y2="540" class="line" marker-start="url(#arrow)" marker-end="url(#arrow)" />
+        <rect x="1044" y="499" width="140" height="20" rx="10" class="pill" />
+        <text x="1114" y="512" text-anchor="middle" class="edge-label">OAuth 2.0 + MIME</text>
+
+        <!-- LAYER 04 LEFT: QUALITY -->
+        <g class="node" data-node="quality" tabindex="0">
+          <rect x="28" y="542" width="564" height="128" rx="10" class="card" />
+          <text x="46" y="566" class="zone-title" data-i18n="z4_q">QUALIDADE, TESTES &amp; POSTURA DE SEGURANÇA</text>
+          <rect x="46" y="582" width="168" height="70" rx="8" class="chip" />
+          <text x="60" y="606" class="card-title">158 Testes</text>
+          <text x="60" y="624" class="card-sub">Frontend (Vitest)</text>
+          <text x="60" y="640" class="card-note" data-i18n="q1">19 suítes · 0 erros lint</text>
+
+          <rect x="226" y="582" width="168" height="70" rx="8" class="chip" />
+          <text x="240" y="606" class="card-title">63 Testes</text>
+          <text x="240" y="624" class="card-sub">API (Supertest)</text>
+          <text x="240" y="640" class="card-note" data-i18n="q2">9 suítes · $0 em CI</text>
+
+          <rect x="406" y="582" width="168" height="70" rx="8" class="chip" />
+          <text x="420" y="606" class="card-title" data-i18n="q3_t">Zero Segredos</text>
+          <text x="420" y="624" class="card-sub">100% Server-side</text>
+          <text x="420" y="640" class="card-note">Fail-closed Rules + AAD</text>
+        </g>
+
+        <!-- LAYER 04 RIGHT: EXTERNAL APIS -->
+        <rect x="648" y="542" width="564" height="128" rx="10" class="zone" />
+        <text x="666" y="566" class="zone-title" data-i18n="z4_e">04 · APIS EXTERNAS (CONSUMO EXCLUSIVO SERVER-SIDE)</text>
+
+        <g class="node" data-node="ext_gemini" tabindex="0">
+          <rect x="666" y="582" width="168" height="70" rx="8" class="card" />
+          <text x="680" y="606" class="card-title">Google Gemini API</text>
+          <text x="680" y="624" class="card-sub">@google/genai</text>
+          <text x="680" y="640" class="card-note">Gemini 3.5 / 3.8 Flash</text>
+        </g>
+
+        <g class="node" data-node="ext_github" tabindex="0">
+          <rect x="846" y="582" width="168" height="70" rx="8" class="card" />
+          <text x="860" y="606" class="card-title">GitHub REST API</text>
+          <text x="860" y="624" class="card-sub">Issues · PRs · Push</text>
+          <text x="860" y="640" class="card-note">ETag 304 · HMAC-256</text>
+        </g>
+
+        <g class="node" data-node="ext_gmail" tabindex="0">
+          <rect x="1026" y="582" width="168" height="70" rx="8" class="card" />
+          <text x="1040" y="606" class="card-title">Google Gmail API</text>
+          <text x="1040" y="624" class="card-sub">OAuth 2.0 · v1</text>
+          <text x="1040" y="640" class="card-note">Threads · Anexos PDF</text>
+        </g>
+      </svg>
+    </div>
+
+    <section class="inspector" aria-live="polite">
+      <div>
+        <div class="inspector-kicker" id="ins-kicker">NÚCLEO DO FRONTEND</div>
+        <div class="inspector-title" id="ins-title">FirebaseDataProvider</div>
+        <div class="inspector-path" id="ins-path">src/lib/provedor-dados/ · src/integracoes/firebase/</div>
+      </div>
+      <p class="inspector-body" id="ins-body">
+        Fachada única que isola a interface do SDK do Firebase. Mantém listeners onSnapshot em tempo real filtrados por id_usuario, integra cache otimista com TanStack Query v5, executa writeBatch atômico (templates e planejamento IA) e fornece o ID Token para a api_sgdi.
+      </p>
+    </section>
+  </div>
+
+  <script>
+    const I18N = {
+      pt: {
+        eyebrow: 'ARCHITECTURE OVERVIEW · APPIARY (SGDI FREELA)',
+        title: 'Arquitetura do Appiary — <em>Firebase + Express API</em>',
+        hint: 'Passe o mouse ou clique em um bloco para inspecionar',
+        z1: '01 · FRONTEND SPA — REACT 18 + VITE + TYPESCRIPT (:8080)',
+        z2: '02 · FIREBASE CLOUD — SPARK / BLAZE PROGRESSIVO',
+        z4_q: 'QUALIDADE, TESTES & POSTURA DE SEGURANÇA',
+        z4_e: '04 · APIS EXTERNAS (CONSUMO EXCLUSIVO SERVER-SIDE)',
+        n_provider_note: 'writeBatch atômico · Bearer ID Token',
+        n_core_t: 'Core FMS & Operação',
+        n_core_s1: 'Dashboard · Clientes · Projetos',
+        n_core_s2: 'Kanban (@dnd-kit) · Cronômetro',
+        n_core_note: 'Radar de Rentabilidade · Auditoria',
+        n_pdf_t: 'Contratos, Templates & PDF',
+        n_pdf_s1: 'Interpolador {{variáveis}}',
+        n_pdf_s2: 'Editor Markdown + Preview Vivo',
+        n_int_t: 'UI IA, GitHub & Gmail',
+        n_int_s1: 'Planejador IA · Contratos (SSE)',
+        n_int_s2: 'Painel GitHub · Badges #N',
+        n_fs_t: 'Cloud Firestore (16 coleções)',
+        n_fs_s1: 'firestore.rules O(1) · 50 índices',
+        n_bo_t: 'Coleções Backend-Only',
+        n_sec_t: 'Segurança & Middlewares',
+        n_ia_t: 'Serviços IA (/api/ia/*)',
+        n_ia_note: 'Planejamento · Entrevista 9 Blocos',
+        n_gh_t: 'Serviços GitHub',
+        n_gh_note: 'Sync bidirecional · Webhook HMAC',
+        n_gm_t: 'Serviços Gmail & Docs',
+        q1: '19 suítes · 0 erros lint',
+        q2: '9 suítes · $0 em CI',
+        q3_t: 'Zero Segredos'
+      },
+      en: {
+        eyebrow: 'ARCHITECTURE OVERVIEW · APPIARY (SGDI FREELA)',
+        title: 'Appiary Architecture — <em>Firebase + Express API</em>',
+        hint: 'Hover or click any block to inspect its technical summary',
+        z1: '01 · FRONTEND SPA — REACT 18 + VITE + TYPESCRIPT (:8080)',
+        z2: '02 · FIREBASE CLOUD — SPARK / PROGRESSIVE BLAZE',
+        z4_q: 'QUALITY, TESTING & SECURITY POSTURE',
+        z4_e: '04 · EXTERNAL APIS (100% SERVER-SIDE)',
+        n_provider_note: 'Atomic writeBatch · Bearer ID Token',
+        n_core_t: 'Core FMS & Operations',
+        n_core_s1: 'Dashboard · Clients · Projects',
+        n_core_s2: 'Kanban (@dnd-kit) · Time Tracker',
+        n_core_note: 'Profitability Radar · Audit Logs',
+        n_pdf_t: 'Contracts, Templates & PDF',
+        n_pdf_s1: '{{variable}} Interpolator',
+        n_pdf_s2: 'Markdown Editor + Live Preview',
+        n_int_t: 'AI, GitHub & Gmail UI',
+        n_int_s1: 'AI Planner · Contracts (SSE)',
+        n_int_s2: 'GitHub Panel · #N Badges',
+        n_fs_t: 'Cloud Firestore (16 collections)',
+        n_fs_s1: 'O(1) firestore.rules · 50 indexes',
+        n_bo_t: 'Backend-Only Collections',
+        n_sec_t: 'Security & Middlewares',
+        n_ia_t: 'AI Services (/api/ia/*)',
+        n_ia_note: 'Planning · 9-Block Interview',
+        n_gh_t: 'GitHub Services',
+        n_gh_note: 'Two-way Sync · HMAC Webhooks',
+        n_gm_t: 'Gmail Services & Docs',
+        q1: '19 suites · 0 lint errors',
+        q2: '9 suites · $0 in CI',
+        q3_t: 'Zero Client Secrets'
+      }
+    };
+
+    const DETAILS = {
+      provider: {
+        path: 'src/lib/provedor-dados/ · src/integracoes/firebase/',
+        pt: { kicker: 'NÚCLEO DO FRONTEND', title: 'FirebaseDataProvider', body: 'Fachada única que isola a interface do SDK do Firebase. Mantém listeners onSnapshot em tempo real filtrados por id_usuario, integra cache otimista com TanStack Query v5, executa writeBatch atômico (templates e planejamento IA) e fornece o ID Token para a api_sgdi.' },
+        en: { kicker: 'FRONTEND CORE', title: 'FirebaseDataProvider', body: 'Single data facade isolating UI components from the Firebase SDK. Maintains real-time onSnapshot listeners scoped by id_usuario, pairs with TanStack Query v5, executes atomic writeBatch writes (templates and AI planning), and provides Firebase ID Tokens to api_sgdi.' }
+      },
+      core_fms: {
+        path: 'src/paginas/{dashboard,clientes,projetos,quadro,logs}/',
+        pt: { kicker: 'OPERAÇÃO FMS', title: 'Core FMS & Operação', body: 'Dashboard executivo, CRM de Clientes, Hub do Projeto com colunas customizáveis, quadro Kanban (@dnd-kit), tabela paginada, cronômetro persistido em registros_tempo e Radar de Rentabilidade com detecção de scope creep (fora_escopo).' },
+        en: { kicker: 'FMS OPERATIONS', title: 'Core FMS & Operations', body: 'Executive FMS Dashboard, Client CRM, Project Hub with customizable columns, drag-and-drop Kanban (@dnd-kit), paginated table, Firestore-persisted time tracker (registros_tempo), and Profitability Radar with scope-creep detection.' }
+      },
+      contracts_pdf: {
+        path: 'src/componentes/contratos/ · src/lib/interpolador-template.ts',
+        pt: { kicker: 'CONTRATOS & PDF', title: 'Contratos, Templates & PDF', body: 'Motor determinístico via regex para 22 variáveis canônicas ({{cliente.*}}, {{projeto.*}}, {{prestador.*}}, {{contrato.*}}), biblioteca de templates reutilizáveis e exportação A4 vetorial com @react-pdf/renderer carregado em chunk lazy separado.' },
+        en: { kicker: 'CONTRACTS & PDF', title: 'Contracts, Templates & PDF', body: 'Deterministic regex interpolator for 22 canonical variables ({{cliente.*}}, {{projeto.*}}, {{prestador.*}}, {{contrato.*}}), reusable template library, and vector A4 PDF export via lazy-loaded @react-pdf/renderer chunk.' }
+      },
+      integrations_ui: {
+        path: 'src/componentes/{ia,emails}/ · src/paginas/projetos/componentes/',
+        pt: { kicker: 'INTEGRAÇÕES NA UI', title: 'UI IA, GitHub & Gmail', body: 'Planejador de projetos e Assistente de Contratos split-screen com streaming SSE e undo/alerta_risco, Painel GitHub & Progresso com badges #N no Kanban e Central de E-mails Gmail protegida por DOMPurify + iframe sandbox.' },
+        en: { kicker: 'UI INTEGRATIONS', title: 'AI, GitHub & Gmail UI', body: 'AI Project Planner and split-screen Contract Assistant with SSE streaming and undo/risk-alert guardrails, GitHub Progress Panel with #N Kanban badges, and embedded Gmail Center hardened with DOMPurify + sandboxed iframe.' }
+      },
+      fb_auth: {
+        path: 'src/lib/autenticacao/provedor-autenticacao.tsx',
+        pt: { kicker: 'IDENTIDADE', title: 'Firebase Authentication', body: 'Autenticação via E-mail/Senha, Google OAuth e GitHub OAuth. Sincroniza automaticamente o perfil do prestador em usuarios/{uid} e emite ID Tokens JWT validados pelo backend Express via firebase-admin.' },
+        en: { kicker: 'IDENTITY', title: 'Firebase Authentication', body: 'Email/Password, Google OAuth, and GitHub OAuth sign-in. Automatically syncs user/provider profiles to usuarios/{uid} and issues JWT ID Tokens verified server-side by api_sgdi via firebase-admin.' }
+      },
+      firestore: {
+        path: 'firestore.rules · firestore.indexes.json · ARQUITETURA_FIREBASE.md',
+        pt: { kicker: 'BANCO PRINCIPAL', title: 'Cloud Firestore (16 coleções)', body: 'Isolamento multi-tenant O(1) via request.auth.uid sem get() encadeados, validação de schema/tipos/enums em create e update, 50 índices compostos, trilha logs_auditoria append-only e fallback fail-closed global.' },
+        en: { kicker: 'PRIMARY DATABASE', title: 'Cloud Firestore (16 collections)', body: 'O(1) multi-tenant isolation via request.auth.uid without chained get() reads, strict schema/type/enum validation on create & update, 50 composite indexes, append-only logs_auditoria, and global fail-closed default.' }
+      },
+      backend_only: {
+        path: 'firestore.rules (allow read, write: if false)',
+        pt: { kicker: 'COFRE DE CREDENCIAIS', title: 'Coleções Backend-Only', body: 'integracoes_usuario, projeto_integracao_github e github_webhook_entregas bloqueiam 100% do acesso direto pelo cliente. Apenas a api_sgdi acessa via firebase-admin com segredos cifrados em AES-256-GCM.' },
+        en: { kicker: 'CREDENTIAL VAULT', title: 'Backend-Only Collections', body: 'integracoes_usuario, projeto_integracao_github, and github_webhook_entregas deny all client reads/writes. Only api_sgdi accesses them via firebase-admin with AES-256-GCM encrypted secrets.' }
+      },
+      storage_hosting: {
+        path: 'firebase.json · storage.rules',
+        pt: { kicker: 'ARQUIVOS & DEPLOY', title: 'Storage & Hosting', body: 'Firebase Hosting pronto para publicar dist/ com rewrite SPA gratuito no Spark; Storage privado (contratos-pdf e entregaveis-projetos) isolado por {uid} e ativado de forma progressiva.' },
+        en: { kicker: 'FILES & HOSTING', title: 'Storage & Hosting', body: 'Firebase Hosting configured for SPA dist/ on Spark free tier; private Storage buckets (contratos-pdf and entregaveis-projetos) scoped per {uid} and progressively enabled.' }
+      },
+      security_mw: {
+        path: 'api_sgdi/src/middlewares/ · criptografia.servico.ts',
+        pt: { kicker: 'CAMADA DE SEGURANÇA', title: 'Segurança & Middlewares', body: 'autenticarJwtFirebase (verifyIdToken) + autenticarApiKey legado preservado, CORS allowlist, captura de req.rawBody para HMAC-SHA256, rate limit duplo de IA e criptografia AES-256-GCM com AAD por usuário/contexto.' },
+        en: { kicker: 'SECURITY LAYER', title: 'Security & Middlewares', body: 'autenticarJwtFirebase (verifyIdToken) + legacy autenticarApiKey preserved, CORS allowlist, req.rawBody capture for HMAC-SHA256 webhooks, dual AI rate limiters, and AES-256-GCM encryption with per-user AAD.' }
+      },
+      svc_ia: {
+        path: 'api_sgdi/src/servicos/{gemini,ia-planejamento,ia-contrato}.servico.ts',
+        pt: { kicker: 'ETAPA 2 — IA', title: 'Serviços IA (/api/ia/*)', body: '5 endpoints sobre o SDK oficial @google/genai com validação Zod, Structured Outputs, pós-processador determinístico de datas/horas, entrevista contratual de 9 blocos BR, streaming SSE (?stream=true) e retries seletivos.' },
+        en: { kicker: 'STAGE 2 — AI', title: 'AI Services (/api/ia/*)', body: '5 endpoints built on official @google/genai SDK with Zod validation, Structured Outputs, deterministic date/hour post-processing, 9-block Brazilian contract interview, SSE streaming (?stream=true), and selective retries.' }
+      },
+      svc_github: {
+        path: 'api_sgdi/src/servicos/github.servico.ts · rotas/github.rotas.ts',
+        pt: { kicker: 'ETAPA 3 — GITHUB', title: 'Serviços GitHub', body: '11 endpoints para Fine-grained PAT, sync bidirecional com ETag 304, conversão de checklists em Markdown Task Lists, publicação em lote e webhook HMAC-SHA256 com timingSafeEqual e idempotência por X-GitHub-Delivery.' },
+        en: { kicker: 'STAGE 3 — GITHUB', title: 'GitHub Services', body: '11 endpoints supporting Fine-grained PAT, two-way sync with ETag 304, checklist-to-Markdown Task List publishing, batch export, and HMAC-SHA256 webhooks with timingSafeEqual and X-GitHub-Delivery idempotency.' }
+      },
+      svc_gmail: {
+        path: 'api_sgdi/src/servicos/{gmail,mime}.servico.ts · docs/swagger.ts',
+        pt: { kicker: 'ETAPA 4 — GMAIL', title: 'Serviços Gmail & Docs', body: 'OAuth 2.0 server-side com state HMAC, renovação automática com lock em memória, parser MIME recursivo com sanitize-html, envio RFC 2822/2047 com anexo automático do PDF do contrato e OpenAPI em /api/docs.' },
+        en: { kicker: 'STAGE 4 — GMAIL', title: 'Gmail Services & Docs', body: 'Server-side Google OAuth 2.0 with HMAC state, auto-refresh with in-memory lock, recursive MIME parser with sanitize-html, RFC 2822/2047 sending with automatic contract PDF attachment, and Swagger at /api/docs.' }
+      },
+      quality: {
+        path: 'src/**/*.test.ts(x) · api_sgdi/testes/*.test.ts',
+        pt: { kicker: 'CONFIABILIDADE', title: 'Qualidade, Testes & Segurança', body: '158 testes no frontend (19 suítes) + 63 testes na API (9 suítes com mocks a $0 em CI), 0 erros de lint/TypeScript, 0 segredos no bundle dist/ e regras fail-closed validadas no Firestore Emulator.' },
+        en: { kicker: 'RELIABILITY', title: 'Quality, Testing & Security', body: '158 frontend tests (19 suites) + 63 API tests (9 suites with $0 CI mocks), 0 lint/TypeScript errors, 0 secrets in dist/ bundle, and fail-closed Security Rules verified in the Firestore Emulator.' }
+      },
+      ext_gemini: {
+        path: 'Google AI Studio / Gemini API',
+        pt: { kicker: 'API EXTERNA', title: 'Google Gemini API', body: 'Consumida exclusivamente pela api_sgdi com GEMINI_API_KEY server-side e modelos externalizados em .env (Gemini 3.5 Flash-Lite e 3.8 Flash).' },
+        en: { kicker: 'EXTERNAL API', title: 'Google Gemini API', body: 'Consumed exclusively by api_sgdi using server-side GEMINI_API_KEY with externalized .env model IDs (Gemini 3.5 Flash-Lite & 3.8 Flash).' }
+      },
+      ext_github: {
+        path: 'https://api.github.com',
+        pt: { kicker: 'API EXTERNA', title: 'GitHub REST API & Webhooks', body: 'Sincronização de Issues, Pull Requests, Milestones e Commits com suporte a If-None-Match (304) e entrega de eventos em tempo real via webhooks assinados.' },
+        en: { kicker: 'EXTERNAL API', title: 'GitHub REST API & Webhooks', body: 'Issues, Pull Requests, Milestones, and Commits sync with If-None-Match (304) caching and real-time signed webhook deliveries.' }
+      },
+      ext_gmail: {
+        path: 'https://gmail.googleapis.com/gmail/v1',
+        pt: { kicker: 'API EXTERNA', title: 'Google OAuth 2.0 & Gmail API', body: 'Leitura de threads, download seguro de anexos binários, envio e resposta na mesma thread em modo Testing (R$ 0) com detecção proativa da janela de 7 dias.' },
+        en: { kicker: 'EXTERNAL API', title: 'Google OAuth 2.0 & Gmail API', body: 'Thread listing/reading, safe binary attachment streaming, and in-thread replies running in free Testing mode with proactive 7-day refresh detection.' }
+      }
+    };
+
+    let lang = 'pt';
+    let selectedId = 'provider';
+
+    function renderInspector(id) {
+      selectedId = id;
+      const item = DETAILS[id];
+      if (!item) return;
+      document.querySelectorAll('.node').forEach(n => n.classList.toggle('selected', n.dataset.node === id));
+      document.getElementById('ins-kicker').textContent = item[lang].kicker;
+      document.getElementById('ins-title').textContent = item[lang].title;
+      document.getElementById('ins-path').textContent = item.path;
+      document.getElementById('ins-body').textContent = item[lang].body;
+    }
+
+    function applyLang(next) {
+      lang = next;
+      document.documentElement.lang = next === 'pt' ? 'pt-BR' : 'en';
+      document.getElementById('btn-pt').classList.toggle('active', next === 'pt');
+      document.getElementById('btn-en').classList.toggle('active', next === 'en');
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (I18N[next][key]) el.textContent = I18N[next][key];
+      });
+      document.querySelectorAll('[data-i18n-html]').forEach(el => {
+        const key = el.getAttribute('data-i18n-html');
+        if (I18N[next][key]) el.innerHTML = I18N[next][key];
+      });
+      renderInspector(selectedId);
+    }
+
+    document.querySelectorAll('.node').forEach(node => {
+      node.addEventListener('mouseenter', () => renderInspector(node.dataset.node));
+      node.addEventListener('click', () => renderInspector(node.dataset.node));
+      node.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          renderInspector(node.dataset.node);
+        }
+      });
+    });
+
+    document.getElementById('btn-pt').addEventListener('click', () => applyLang('pt'));
+    document.getElementById('btn-en').addEventListener('click', () => applyLang('en'));
+    renderInspector('provider');
+  </script>
+</body>
+</html>

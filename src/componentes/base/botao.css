@@ -1,4 +1,14 @@
 .sgdi-botao-base {
   border-radius: calc(var(--radius) - 2px);
   height: 2.25rem;
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.sgdi-botao-base:active:not(:disabled) {
+  transform: scale(0.97);
 }
